@@ -10,7 +10,9 @@ from sklearn.preprocessing import MinMaxScaler, StandardScaler
 
 from .styles import section, empty_state
 from .utils import (
+    DIV_SCALE,
     PALETTE,
+    SEQ_SCALE,
     SAMPLES,
     categorical_columns,
     df_to_csv_bytes,
@@ -39,28 +41,32 @@ def _render_import() -> None:
             label_visibility="collapsed",
             key="pre_uploader",
         )
-        if uploaded is not None:
+        # Only read a file once: re-reading it on every rerun would wipe the
+        # cleaning / normalisation steps applied since.
+        signature = (uploaded.name, uploaded.size) if uploaded is not None else None
+        if uploaded is not None and signature != st.session_state.get("_uploaded_sig"):
             try:
                 df = load_uploaded_file(uploaded)
                 st.session_state.raw_df = df.copy()
                 st.session_state.df = df.copy()
                 st.session_state.source_name = uploaded.name
                 st.session_state.history = [f"Chargé `{uploaded.name}` ({len(df)} lignes × {df.shape[1]} colonnes)"]
-                st.success(f"Importé : **{uploaded.name}** — {len(df)} × {df.shape[1]}")
+                st.session_state._uploaded_sig = signature
+                st.rerun()
             except Exception as e:
-                st.error(f"Erreur de lecture : {e}")
+                st.error(f"Lecture impossible : {e}. Vérifiez le format et l'encodage du fichier.")
 
     with col2:
-        st.markdown("**Ou un dataset de démonstration**")
+        st.markdown("**Ou un jeu de démonstration**")
         sample = st.selectbox("Sample", list(SAMPLES.keys()),
                               label_visibility="collapsed", key="pre_sample")
-        if st.button("Charger le dataset", use_container_width=True, key="pre_load_sample"):
+        if st.button("Charger ce jeu", use_container_width=True, type="primary", key="pre_load_sample"):
             df = load_sample(sample)
             st.session_state.raw_df = df.copy()
             st.session_state.df = df.copy()
             st.session_state.source_name = sample
             st.session_state.history = [f"Chargé sample `{sample}` ({len(df)} × {df.shape[1]})"]
-            st.success(f"Sample **{sample}** chargé.")
+            st.rerun()
 
 
 # ---------------------------------------------------------------------------
@@ -121,7 +127,7 @@ def _render_explore() -> None:
             fig = px.bar(
                 x=miss.values, y=miss.index, orientation="h",
                 labels={"x": "Manquantes", "y": "Colonne"},
-                color=miss.values, color_continuous_scale=["#7C7CFF", "#F472B6"],
+                color=miss.values, color_continuous_scale=SEQ_SCALE,
             )
             st.plotly_chart(style_fig(fig, height=max(260, 26 * len(miss))), use_container_width=True)
 
@@ -160,7 +166,7 @@ def _render_cleaning() -> None:
             if "fixe" in strategy else None
         )
 
-    if st.button("Appliquer le nettoyage", use_container_width=True, key="pre_clean_apply"):
+    if st.button("Appliquer le nettoyage", use_container_width=True, type="primary", key="pre_clean_apply"):
         target = target_cols or df.columns.tolist()
         before = df.isna().sum().sum()
         new_df = df.copy()
@@ -217,7 +223,7 @@ def _render_normalisation() -> None:
     with cols[2]:
         st.write("")
         st.write("")
-        apply = st.button("Normaliser", use_container_width=True, key="pre_norm_apply")
+        apply = st.button("Normaliser", use_container_width=True, type="primary", key="pre_norm_apply")
 
     if apply and target:
         scaler = MinMaxScaler() if method.startswith("Min") else StandardScaler()
@@ -263,13 +269,13 @@ def _render_visualisation() -> None:
         if color != "—":
             kwargs["color"] = color
         fig = px.scatter(df, x=x, y=y, color_discrete_sequence=PALETTE, opacity=0.75, **kwargs)
-        fig.update_traces(marker=dict(size=8, line=dict(width=0.5, color="rgba(255,255,255,0.4)")))
+        fig.update_traces(marker=dict(size=8, line=dict(width=0.5, color="#FFFFFF")))
         st.plotly_chart(style_fig(fig, 460), use_container_width=True)
 
     with tabs[2]:
         col = st.selectbox("Colonne", num_cols, key="hist_col")
         bins = st.slider("Bins", 5, 100, 30)
-        fig = px.histogram(df, x=col, nbins=bins, color_discrete_sequence=["#7C7CFF"])
+        fig = px.histogram(df, x=col, nbins=bins, color_discrete_sequence=[PALETTE[0]])
         st.plotly_chart(style_fig(fig, 420), use_container_width=True)
 
     with tabs[3]:
@@ -279,7 +285,7 @@ def _render_visualisation() -> None:
             corr = df[num_cols].corr()
             fig = px.imshow(
                 corr, text_auto=".2f",
-                color_continuous_scale=["#1E3A8A", "#0E1117", "#7C7CFF"],
+                color_continuous_scale=DIV_SCALE,
                 aspect="auto", zmin=-1, zmax=1,
             )
             st.plotly_chart(style_fig(fig, 480), use_container_width=True)
@@ -295,9 +301,9 @@ def render() -> None:
 
     if st.session_state.df is None:
         empty_state(
-            "📂",
-            "Aucune donnée chargée",
-            "Importez un fichier ci-dessus ou choisissez un dataset de démonstration pour commencer.",
+            "Aucun jeu de données",
+            "Déposez un fichier ci-dessus ou chargez un jeu de démonstration. "
+            "L'exploration, le nettoyage et les graphiques apparaîtront ici.",
         )
         return
 

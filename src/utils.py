@@ -13,27 +13,43 @@ import streamlit as st
 
 
 # ---------------------------------------------------------------------------
-# Plotly default theme (dark, restrained palette)
+# Plotly theme — dark frame: blue accent first, then greys, then a few hues
 # ---------------------------------------------------------------------------
 PLOTLY_TEMPLATE = "plotly_dark"
 PALETTE = [
-    "#7C7CFF", "#22D3EE", "#F472B6", "#FBBF24", "#34D399",
-    "#FB7185", "#A78BFA", "#60A5FA", "#FCA5A5", "#4ADE80",
+    "#3B82F6",  # blue-500 (accent)
+    "#E5E5E5",  # neutral-200
+    "#737373",  # neutral-500
+    "#93C5FD",  # blue-300
+    "#1D4ED8",  # blue-700
+    "#F59E0B",  # amber-500
+    "#10B981",  # emerald-500
+    "#A855F7",  # purple-500
 ]
+SEQ_SCALE = ["#0A0A0A", "#1E3A8A", "#3B82F6", "#BFDBFE"]
+DIV_SCALE = ["#3B82F6", "#171717", "#F59E0B"]
+INK = "#FAFAFA"
+GRID = "rgba(255,255,255,0.06)"
 
 
 def style_fig(fig: go.Figure, height: int = 420) -> go.Figure:
     fig.update_layout(
         template=PLOTLY_TEMPLATE,
         height=height,
-        margin=dict(l=20, r=20, t=40, b=20),
-        paper_bgcolor="#161B26",
-        plot_bgcolor="#161B26",
-        font=dict(family="Inter, sans-serif", size=12, color="#E2E8F0"),
-        legend=dict(bgcolor="rgba(0,0,0,0)", bordercolor="rgba(255,255,255,0.08)"),
+        margin=dict(l=16, r=16, t=36, b=16),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Geist, sans-serif", size=12, color="#A1A1A1"),
+        title_font=dict(family="Geist, sans-serif", size=14, color=INK),
+        legend=dict(bgcolor="rgba(0,0,0,0)", font=dict(color="#D4D4D4")),
+        colorway=PALETTE,
+        hoverlabel=dict(font_family="Geist, sans-serif", bgcolor="#141414", bordercolor="#262626", font_color=INK),
+        modebar=dict(bgcolor="rgba(0,0,0,0)", color="#737373", activecolor="#FAFAFA"),
     )
-    fig.update_xaxes(gridcolor="rgba(255,255,255,0.05)", zerolinecolor="rgba(255,255,255,0.1)")
-    fig.update_yaxes(gridcolor="rgba(255,255,255,0.05)", zerolinecolor="rgba(255,255,255,0.1)")
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor="#262626", linecolor="#262626",
+                     tickfont=dict(size=11, color="#737373"))
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor="#262626", linecolor="#262626",
+                     tickfont=dict(size=11, color="#737373"))
     return fig
 
 

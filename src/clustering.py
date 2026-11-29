@@ -17,7 +17,7 @@ from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
 
 from .styles import section, empty_state
-from .utils import PALETTE, numeric_columns, style_fig
+from .utils import INK, PALETTE, numeric_columns, style_fig
 
 
 # ---------------------------------------------------------------------------
@@ -154,12 +154,12 @@ def _elbow_chart(X: np.ndarray, k_max: int, algorithm: str) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Scatter(
         x=ks, y=inertias, mode="lines+markers", name="Inertie",
-        line=dict(color="#7C7CFF", width=3), marker=dict(size=9),
+        line=dict(color=PALETTE[0], width=2.5), marker=dict(size=9),
         yaxis="y1",
     ))
     fig.add_trace(go.Scatter(
         x=ks, y=sils, mode="lines+markers", name="Silhouette",
-        line=dict(color="#22D3EE", width=2, dash="dot"), marker=dict(size=8),
+        line=dict(color=PALETTE[1], width=2, dash="dot"), marker=dict(size=8),
         yaxis="y2",
     ))
     fig.update_layout(
@@ -193,14 +193,14 @@ def _projection_chart(X: np.ndarray, labels: np.ndarray, centers: np.ndarray | N
             x=X2[mask, 0], y=X2[mask, 1],
             mode="markers",
             marker=dict(size=9, color=PALETTE[int(k) % len(PALETTE)],
-                        line=dict(width=0.6, color="rgba(255,255,255,0.4)"), opacity=0.85),
+                        line=dict(width=0.6, color="#FFFFFF"), opacity=0.85),
             name=f"Cluster {int(k)}",
         ))
     if C2 is not None and len(C2):
         fig.add_trace(go.Scatter(
             x=C2[:, 0], y=C2[:, 1], mode="markers",
-            marker=dict(size=18, color="#FBBF24", symbol="x",
-                        line=dict(width=2, color="white")),
+            marker=dict(size=16, color=INK, symbol="x-thin",
+                        line=dict(width=3, color=INK)),
             name="Centroïdes",
         ))
     fig.update_layout(xaxis_title=x_title, yaxis_title=y_title,
@@ -210,8 +210,8 @@ def _projection_chart(X: np.ndarray, labels: np.ndarray, centers: np.ndarray | N
 
 def render() -> None:
     if st.session_state.df is None:
-        empty_state("🔍", "Aucune donnée à clusteriser",
-                    "Importez d'abord un dataset depuis l'onglet Prétraitement.")
+        empty_state("Rien à regrouper pour l'instant",
+                    "Chargez un jeu de données dans l'onglet Prétraitement, puis revenez ici.")
         return
 
     df: pd.DataFrame = st.session_state.df

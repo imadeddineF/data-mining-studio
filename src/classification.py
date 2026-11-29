@@ -25,7 +25,7 @@ from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
 from .styles import section, empty_state
-from .utils import PALETTE, numeric_columns, style_fig
+from .utils import DIV_SCALE, PALETTE, SEQ_SCALE, numeric_columns, style_fig
 
 
 MODELS = {
@@ -63,7 +63,7 @@ def _hyperparams(name: str) -> dict:
 def _confusion_fig(cm: np.ndarray, classes: list[str]) -> go.Figure:
     fig = px.imshow(
         cm, x=classes, y=classes, text_auto=True,
-        color_continuous_scale=["#0E1117", "#312E81", "#7C7CFF", "#A78BFA"],
+        color_continuous_scale=SEQ_SCALE,
         labels=dict(x="Prédit", y="Réel", color="Effectif"),
     )
     fig.update_xaxes(side="bottom")
@@ -77,8 +77,8 @@ def _metric_card(label: str, value: float) -> None:
 # ---------------------------------------------------------------------------
 def render() -> None:
     if st.session_state.df is None:
-        empty_state("🤖", "Aucune donnée à entraîner",
-                    "Importez d'abord un dataset depuis l'onglet Prétraitement.")
+        empty_state("Aucun modèle à entraîner",
+                    "Chargez un jeu de données dans l'onglet Prétraitement, puis revenez ici.")
         return
 
     df: pd.DataFrame = st.session_state.df
@@ -119,7 +119,7 @@ def render() -> None:
     with mc[1]:
         params = _hyperparams(model_name)
 
-    if not st.button("🚀 Entraîner & évaluer", key="cls_train_btn"):
+    if not st.button("Entraîner et évaluer", type="primary", key="cls_train_btn"):
         return
 
     # ------------------------------------------------------------------ train
@@ -179,7 +179,7 @@ def render() -> None:
         imp = pd.DataFrame({"feature": features, "importance": model.feature_importances_}) \
                 .sort_values("importance", ascending=True)
         fig = px.bar(imp, x="importance", y="feature", orientation="h",
-                     color="importance", color_continuous_scale=["#312E81", "#7C7CFF"])
+                     color="importance", color_continuous_scale=SEQ_SCALE)
         fig.update_layout(coloraxis_showscale=False)
         st.plotly_chart(style_fig(fig, max(280, 28 * len(features))), use_container_width=True)
     elif hasattr(model, "coef_"):
@@ -188,6 +188,6 @@ def render() -> None:
         df_coef = pd.DataFrame({"feature": features, "coefficient": coef}) \
                     .sort_values("coefficient", key=lambda s: s.abs(), ascending=True)
         fig = px.bar(df_coef, x="coefficient", y="feature", orientation="h",
-                     color="coefficient", color_continuous_scale=["#F472B6", "#0E1117", "#7C7CFF"])
+                     color="coefficient", color_continuous_scale=DIV_SCALE)
         fig.update_layout(coloraxis_showscale=False)
         st.plotly_chart(style_fig(fig, max(280, 28 * len(features))), use_container_width=True)

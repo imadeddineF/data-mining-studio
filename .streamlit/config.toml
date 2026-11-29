@@ -1,9 +1,11 @@
 [theme]
 base = "dark"
-primaryColor = "#7C7CFF"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#161B26"
-textColor = "#E6E8EB"
+primaryColor = "#3B82F6"
+backgroundColor = "#0A0A0A"
+secondaryBackgroundColor = "#141414"
+textColor = "#FAFAFA"
+baseRadius = "none"
+borderColor = "#262626"
 
 [server]
 headless = true
@@ -13,7 +15,6 @@ enableXsrfProtection = false
 
 [browser]
 gatherUsageStats = false
-serverAddress = "0.0.0.0"
 
 [client]
 toolbarMode = "minimal"
