@@ -85,3 +85,6 @@ requirements.lock.txt
 # Data (optional — uncomment if you have large datasets to ignore)
 # data/*.csv
 # data/*.xlsx
+
+# MNIST (122 MB): over GitHub's 100 MB file limit
+data/dataset_554.arff

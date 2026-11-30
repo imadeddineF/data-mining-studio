@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from src import classification, clustering, preprocessing
+from src import classification, clustering, preprocessing, supervised
 from src.styles import inject_css, page_header
 from src.utils import ensure_state
 
@@ -37,21 +37,24 @@ def main() -> None:
     df = st.session_state.df
     page_header(
         title="Data Mining Studio",
-        subtitle="Prétraitement, clustering et classification d'un jeu de données, étape par étape.",
+        subtitle="Prétraitement, clustering, puis k-NN, Naive Bayes et arbres de décision codés à la main (TP 1 à 3).",
         specimen=(st.session_state.source_name or "dataset") if df is not None else None,
         dims=f"{len(df)}×{df.shape[1]}" if df is not None else None,
     )
 
-    tab_pre, tab_clu, tab_cla = st.tabs([
+    tab_pre, tab_clu, tab_sup, tab_cla = st.tabs([
         "Prétraitement",
         "Clustering",
-        "Classification",
+        "Supervisé · TP 1–3",
+        "Classification (scikit-learn)",
     ])
 
     with tab_pre:
         preprocessing.render()
     with tab_clu:
         clustering.render()
+    with tab_sup:
+        supervised.render()
     with tab_cla:
         classification.render()
 

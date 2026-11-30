@@ -168,7 +168,59 @@ def load_uploaded_file(file) -> pd.DataFrame:
     raise ValueError(f"Unsupported file type: {file.name}")
 
 
+def read_arff(text: str) -> pd.DataFrame:
+    """Parse a dense ARFF file (Weka / OpenML format).
+
+    Numeric attributes become floats, nominal ones ({a,b,c}) become
+    categories, and '?' is read as missing. Sparse ARFF is not supported.
+    """
+    import re
+    from io import StringIO
+
+    names: list[str] = []
+    nominal: dict[str, list[str]] = {}
+    attr_re = re.compile(r"@attribute\s+('[^']*'|\"[^\"]*\"|\S+)\s+(.+)", re.I)
+
+    lines = text.splitlines()
+    data_start = None
+    for i, raw in enumerate(lines):
+        line = raw.strip()
+        if not line or line.startswith("%"):
+            continue
+        low = line.lower()
+        if low.startswith("@data"):
+            data_start = i + 1
+            break
+        m = attr_re.match(line)
+        if m:
+            attr = m.group(1).strip("'\"")
+            kind = m.group(2).strip()
+            names.append(attr)
+            if kind.startswith("{"):
+                nominal[attr] = [v.strip().strip("'\"") for v in kind.strip("{}").split(",")]
+    if data_start is None or not names:
+        raise ValueError("Fichier ARFF invalide : section @ATTRIBUTE ou @DATA introuvable.")
+
+    body = "\n".join(lines[data_start:])
+    if body.lstrip().startswith("{"):
+        raise ValueError("Le format ARFF creux (sparse) n'est pas pris en charge.")
+
+    df = pd.read_csv(StringIO(body), header=None, names=names, na_values="?",
+                     comment="%", quotechar="'", skipinitialspace=True,
+                     dtype={n: str for n in nominal})
+    for col, cats in nominal.items():
+        df[col] = pd.Categorical(df[col].str.strip(), categories=cats)
+    return df
+
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+MNIST_FILE = DATA_DIR / "dataset_554.arff"
+MNIST_ROWS = 2000
+
+
+@st.cache_data(show_spinner="Lecture de MNIST (70 000 lignes)…")
+def _load_mnist_full() -> pd.DataFrame:
+    return read_arff(MNIST_FILE.read_text())
 
 SAMPLES = {
     # Classic sklearn benchmarks
@@ -183,6 +235,14 @@ SAMPLES = {
     "Lymphography (ARFF)": "arff:lymph.arff",
     "Hypothyroid (ARFF)": "arff:hypothyroid.arff",
 }
+# CSV datasets from the TPs (data/tp). The TP ARFF files live in data/arff.
+TP_DIR = DATA_DIR / "tp"
+SMS_FILE = TP_DIR / "SMSSpamCollection.tsv"
+for _f in sorted(TP_DIR.glob("*")):
+    if _f.suffix.lower() == ".csv":
+        SAMPLES[f"TP · {_f.name}"] = f"file:{_f}"
+if MNIST_FILE.exists():
+    SAMPLES[f"MNIST — chiffres manuscrits ({MNIST_ROWS} lignes)"] = "mnist"
 
 
 def load_sample(name: str) -> pd.DataFrame:
@@ -194,6 +254,16 @@ def load_sample(name: str) -> pd.DataFrame:
 
     from sklearn import datasets
 
+    if key.startswith("file:"):
+        path = Path(key[5:])
+        if path.suffix.lower() == ".arff":
+            return read_arff(path.read_text(encoding="utf-8", errors="replace"))
+        return pd.read_csv(path)
+    if key == "mnist":
+        # 70 000 × 785 is too big for the from-scratch algorithms; a fixed
+        # random sample keeps every tab responsive and results reproducible.
+        full = _load_mnist_full()
+        return full.sample(n=MNIST_ROWS, random_state=42).reset_index(drop=True)
     if key == "iris":
         d = datasets.load_iris(as_frame=True)
     elif key == "wine":

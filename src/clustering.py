@@ -14,7 +14,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from sklearn.decomposition import PCA
-from sklearn.metrics import silhouette_score
+from sklearn.metrics import pairwise_distances, silhouette_score
 
 from .styles import section, empty_state
 from .utils import INK, PALETTE, numeric_columns, style_fig
@@ -92,9 +92,9 @@ def kmedoids(
     rng = _seed_rng(random_state)
     n = X.shape[0]
 
-    # Pre-compute pairwise distances (n×n)
-    diff = X[:, None, :] - X[None, :, :]
-    D = np.linalg.norm(diff, axis=2)
+    # Pre-compute pairwise distances (n×n). pairwise_distances never builds
+    # the n×n×d difference tensor, so wide data (e.g. 784 pixels) fits in RAM.
+    D = pairwise_distances(X, metric="euclidean")
 
     # Initialise medoids: spread-out (k-medoids++ style)
     medoid_idx = [int(rng.integers(n))]
@@ -236,6 +236,10 @@ def render() -> None:
         return
 
     X = df[features].dropna().to_numpy(dtype=float)
+    if algo == "K-Medoids" and len(X) > 6000:
+        st.error(f"K-Medoids calcule une matrice de distances {len(X)}×{len(X)} : "
+                 "trop grande. Utilisez K-Means ou un échantillon de 6 000 lignes maximum.")
+        return
     if len(X) < k:
         st.error(f"Pas assez d'échantillons ({len(X)}) pour k={k}.")
         return

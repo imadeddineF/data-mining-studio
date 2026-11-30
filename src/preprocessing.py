@@ -34,10 +34,10 @@ def _render_import() -> None:
 
     col1, col2 = st.columns([1.2, 1])
     with col1:
-        st.markdown("**Charger un fichier**  \n*CSV · TSV · Excel · JSON · Parquet*")
+        st.markdown("**Charger un fichier**  \n*CSV · TSV · Excel · JSON · Parquet · ARFF*")
         uploaded = st.file_uploader(
             "Glisser-déposer un fichier",
-            type=["csv", "tsv", "txt", "xlsx", "xls", "json", "parquet"],
+            type=["csv", "tsv", "txt", "xlsx", "xls", "json", "parquet", "arff"],
             label_visibility="collapsed",
             key="pre_uploader",
         )
@@ -282,7 +282,11 @@ def _render_visualisation() -> None:
         if len(num_cols) < 2:
             st.info("Au moins 2 colonnes numériques requises.")
         else:
-            corr = df[num_cols].corr()
+            heat_cols = num_cols
+            if len(num_cols) > 30:
+                heat_cols = num_cols[:30]
+                st.caption(f"{len(num_cols)} colonnes numériques : la heatmap affiche les 30 premières.")
+            corr = df[heat_cols].corr()
             fig = px.imshow(
                 corr, text_auto=".2f",
                 color_continuous_scale=DIV_SCALE,
