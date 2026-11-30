@@ -6,9 +6,13 @@ The app covers the full pipeline in three coordinated tabs:
 
 | Volet | Contenu |
 |------|--------|
-| **Prétraitement** | Import (CSV / Excel / JSON / Parquet) · exploration (stats, types, missing) · nettoyage (drop / impute) · normalisation (Min-Max, Z-score) · visualisation (boxplot, scatter, histogram, heatmap) |
+| **Prétraitement** | Import (CSV / TSV / Excel / JSON / Parquet / **ARFF Weka**) · exploration (stats, types, missing) · nettoyage (drop / impute) · normalisation (Min-Max, Z-score) · visualisation (boxplot, scatter, histogram, heatmap) |
 | **Clustering** | K-Means & K-Medoids **implémentés from scratch** · courbe d'Elbow · score de Silhouette · projection 2D (PCA) |
-| **Classification** | Train/test split · 7 modèles (KNN, Decision Tree, Random Forest, Gradient Boosting, Logistic Regression, SVM, Naïve Bayes) · matrice de confusion · Accuracy / Precision / Recall / F1 · importance des variables |
+| **Classification** | Train/test split · **k-NN** (k=1..30) · **Naïve Bayes gaussien** · **Arbres de décision** (CART / Gini, C4.5-like / entropie) · + bonus (Random Forest, Gradient Boosting, Régression logistique, SVM) · encodage automatique des attributs nominaux · matrice de confusion · Accuracy / Precision / Recall / F1 · importance des variables |
+
+Les benchmarks des TP1–TP3 sont livrés au format Weka ARFF dans `data/arff/`
+(`contact-lenses`, `diabetes`, `hepatitisequilibre`, `lymph`, `hypothyroid`) et
+accessibles en un clic depuis le menu d'échantillons du volet Prétraitement.
 
 ## Quick start
 
