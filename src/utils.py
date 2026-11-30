@@ -87,64 +87,19 @@ _ATTR_RE = re.compile(
 )
 
 
-def _unquote(value: str) -> str:
-    """Strip surrounding single/double quotes:  'young'  ->  young"""
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        value = value[1:-1]
-    return value.strip()
-
-
 def load_arff(source) -> pd.DataFrame:
-    """Read a Weka ARFF file.
+    """Read a Weka ARFF file from a file-like object (with .read()) or a path.
 
-    Accepts either a file-like object (with .read()) or a path-like object.
+    Parsing is done by read_arff, which handles quoted attribute names with
+    spaces (e.g. 'on thyroxine' in hypothyroid.arff).
     """
     if hasattr(source, "read"):
         text = source.read()
-        if isinstance(text, bytes):
-            text = text.decode("utf-8", errors="replace")
     else:
-        with open(source, "rb") as f:
-            text = f.read().decode("utf-8", errors="replace")
-
-    columns: list[str] = []
-    numeric: list[bool] = []
-    rows: list[list[str]] = []
-    in_data = False
-
-    for raw in text.splitlines():
-        line = re.sub(r"\s*%.*$", "", raw).strip()   # drop comments
-        if not line:
-            continue
-        if line.lower().startswith("@relation"):
-            continue
-        if line.lower().startswith("@attribute"):
-            m = _ATTR_RE.match(line)
-            if m:
-                columns.append(_unquote(m.group(1)))
-                numeric.append(bool(re.match(r"^(real|numeric|integer)\b", m.group(2).strip(), re.I)))
-            continue
-        if line.lower().startswith("@data"):
-            in_data = True
-            continue
-        if in_data and not line.startswith("@"):
-            rows.append([_unquote(v) for v in line.split(",")])
-
-    if not columns:
-        raise ValueError("Fichier ARFF invalide : aucune déclaration @attribute.")
-
-    width = len(columns)
-    rows = [r + [""] * (width - len(r)) if len(r) < width else r[:width] for r in rows]
-
-    df = pd.DataFrame(rows, columns=columns)
-    for col, is_num in zip(columns, numeric):
-        df[col] = df[col].replace({"?": np.nan, "": np.nan})
-        if is_num:
-            df[col] = pd.to_numeric(df[col], errors="coerce")
-        else:
-            df[col] = pd.Categorical(df[col].astype(object))
-    return df
+        text = Path(source).read_bytes()
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", errors="replace")
+    return read_arff(text)
 
 
 # ---------------------------------------------------------------------------
