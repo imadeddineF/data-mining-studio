@@ -7,6 +7,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from sklearn.preprocessing import LabelEncoder
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -100,9 +101,9 @@ def render() -> None:
     with cfg[3]:
         scale = st.checkbox("Standardiser les features", value=True, key="cls_scale")
 
-    feature_pool = [c for c in numeric_columns(df) if c != target]
+    feature_pool = [c for c in df.columns if c != target]
     if not feature_pool:
-        st.warning("Aucune feature numérique disponible (la cible exclue).")
+        st.warning("Aucune feature disponible (la cible exclue).")
         return
 
     features = st.multiselect("Variables explicatives", feature_pool,
@@ -124,7 +125,17 @@ def render() -> None:
 
     # ------------------------------------------------------------------ train
     data = df[features + [target]].dropna()
-    X = data[features].to_numpy(dtype=float)
+
+    # Encode categorical features (for ARFF and other non-numeric datasets)
+    encoders = {}
+    X_df = data[features].copy()
+    for c in features:
+        if X_df[c].dtype.name == "category" or X_df[c].dtype == object:
+            le = LabelEncoder()
+            X_df[c] = le.fit_transform(X_df[c].astype(str))
+            encoders[c] = le
+
+    X = X_df.to_numpy(dtype=float)
     y_raw = data[target]
 
     le = LabelEncoder()

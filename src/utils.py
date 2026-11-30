@@ -1,7 +1,8 @@
-"""Shared utilities: data loading, session state, plot theming."""
+"""Shared utilities: data loading (CSV/Excel/JSON/Parquet/ARFF), session state, plot theming."""
 
 from __future__ import annotations
 
+import re
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -79,10 +80,78 @@ def reset_working_df() -> None:
 
 
 # ---------------------------------------------------------------------------
+# ARFF reader (Weka format)
+# ---------------------------------------------------------------------------
+_ATTR_RE = re.compile(
+    r"^@\s*attribute\s+(\S+|'[^']*'|\"[^\"]*\")\s+(.*)$", re.IGNORECASE
+)
+
+
+def _unquote(value: str) -> str:
+    """Strip surrounding single/double quotes:  'young'  ->  young"""
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        value = value[1:-1]
+    return value.strip()
+
+
+def load_arff(source) -> pd.DataFrame:
+    """Read a Weka ARFF file.
+
+    Accepts either a file-like object (with .read()) or a path-like object.
+    """
+    if hasattr(source, "read"):
+        text = source.read()
+        if isinstance(text, bytes):
+            text = text.decode("utf-8", errors="replace")
+    else:
+        with open(source, "rb") as f:
+            text = f.read().decode("utf-8", errors="replace")
+
+    columns: list[str] = []
+    numeric: list[bool] = []
+    rows: list[list[str]] = []
+    in_data = False
+
+    for raw in text.splitlines():
+        line = re.sub(r"\s*%.*$", "", raw).strip()   # drop comments
+        if not line:
+            continue
+        if line.lower().startswith("@relation"):
+            continue
+        if line.lower().startswith("@attribute"):
+            m = _ATTR_RE.match(line)
+            if m:
+                columns.append(_unquote(m.group(1)))
+                numeric.append(bool(re.match(r"^(real|numeric|integer)\b", m.group(2).strip(), re.I)))
+            continue
+        if line.lower().startswith("@data"):
+            in_data = True
+            continue
+        if in_data and not line.startswith("@"):
+            rows.append([_unquote(v) for v in line.split(",")])
+
+    if not columns:
+        raise ValueError("Fichier ARFF invalide : aucune déclaration @attribute.")
+
+    width = len(columns)
+    rows = [r + [""] * (width - len(r)) if len(r) < width else r[:width] for r in rows]
+
+    df = pd.DataFrame(rows, columns=columns)
+    for col, is_num in zip(columns, numeric):
+        df[col] = df[col].replace({"?": np.nan, "": np.nan})
+        if is_num:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+        else:
+            df[col] = pd.Categorical(df[col].astype(object))
+    return df
+
+
+# ---------------------------------------------------------------------------
 # Data loading
 # ---------------------------------------------------------------------------
 def load_uploaded_file(file) -> pd.DataFrame:
-    """Read an uploaded file; supports csv, tsv, xls(x), json, parquet."""
+    """Read an uploaded file; supports csv, tsv, xls(x), json, parquet, arff."""
     name = file.name.lower()
     if name.endswith(".csv"):
         return pd.read_csv(file)
@@ -94,22 +163,37 @@ def load_uploaded_file(file) -> pd.DataFrame:
         return pd.read_json(file)
     if name.endswith(".parquet"):
         return pd.read_parquet(file)
+    if name.endswith(".arff"):
+        return load_arff(file)
     raise ValueError(f"Unsupported file type: {file.name}")
 
 
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+
 SAMPLES = {
+    # Classic sklearn benchmarks
     "Iris": "iris",
     "Wine": "wine",
     "Breast Cancer": "breast_cancer",
     "Diabetes": "diabetes",
+    # TP1 benchmarks shipped as Weka ARFF files (data/arff/)
+    "Contact Lenses (ARFF)": "arff:contact-lenses.arff",
+    "Diabetes (ARFF)": "arff:diabetes.arff",
+    "Hepatitis (ARFF)": "arff:hepatitisequilibre.arff",
+    "Lymphography (ARFF)": "arff:lymph.arff",
+    "Hypothyroid (ARFF)": "arff:hypothyroid.arff",
 }
 
 
 def load_sample(name: str) -> pd.DataFrame:
-    """Load a built-in sklearn dataset and return a labelled DataFrame."""
+    """Load a built-in sklearn dataset or a bundled ARFF file."""
+    key = SAMPLES[name]
+    if key.startswith("arff:"):
+        with open(DATA_DIR / "arff" / key.split(":", 1)[1], "rb") as fh:
+            return load_arff(fh)
+
     from sklearn import datasets
 
-    key = SAMPLES[name]
     if key == "iris":
         d = datasets.load_iris(as_frame=True)
     elif key == "wine":
