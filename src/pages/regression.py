@@ -19,6 +19,7 @@ from ..algorithms.common import train_test_split, zscore, evaluate
 from ..algorithms.linear_regression import ols_simple, ols_multiple, regression_metrics
 from ..core.styles import section
 from ..core.utils import PALETTE, style_fig
+from ..core.utils import rust_backend as backend
 
 
 # ---------- Helpers ----------
@@ -63,7 +64,7 @@ def _actual_vs_pred(y: np.ndarray, y_hat: np.ndarray, key: str, title: str) -> N
 
 
 # ---------- UI ----------
-def render(df: pd.DataFrame) -> None:
+def render(df: pd.DataFrame, *, use_rust: bool = False) -> None:
     """Draw the TP4 regression sub-tab (simple, multiple, evaluation)."""
     # Reuse the results table from the supervised tab
     from .supervised import _results_block
@@ -95,6 +96,11 @@ def render(df: pd.DataFrame) -> None:
     if len(data) < 10:
         st.error("Pas assez de lignes complètes pour la régression.")
         return
+    simple = backend.ols_simple if use_rust else ols_simple
+    multiple = backend.ols_multiple if use_rust else ols_multiple
+    metrics = backend.regression_metrics if use_rust else regression_metrics
+    normalize = backend.zscore if use_rust else zscore
+    assess = backend.evaluate if use_rust else evaluate
     tr, te = train_test_split(len(data), test_ratio, seed)
     X, y = data[features].to_numpy(float), data[target].to_numpy(float)
     Xtr, Xte, ytr, yte = X[tr], X[te], y[tr], y[te]
@@ -149,9 +155,9 @@ def render(df: pd.DataFrame) -> None:
             help="Par défaut : la variable la plus corrélée à la cible.",
         )
         j = features.index(xname)
-        a, b = ols_simple(Xtr[:, j], ytr)
+        a, b = simple(Xtr[:, j], ytr)
         pred_s = a * Xte[:, j] + b
-        m_s = regression_metrics(yte, pred_s)
+        m_s = metrics(yte, pred_s)
 
         st.latex(rf"\text{{{target}}} = {a:.4f}\cdot \text{{{xname}}} {b:+.4f}")
         st.caption(
@@ -202,19 +208,20 @@ def render(df: pd.DataFrame) -> None:
     with t_multi:
         st.markdown(
             "**Principe.** Toutes les variables ensemble : **Y = b₀ + b₁X₁ + … + bₙXₙ**. "
-            "Moindres carrés : **β = (XᵀX)⁻¹ Xᵀy**. bⱼ = effet de +1 unité de Xⱼ, *les autres fixées*."
+            "Les moindres carrés minimisent la somme des carrés des résidus. "
+            "bⱼ = effet de +1 unité de Xⱼ, *les autres fixées*."
         )
-        b0, coefs = ols_multiple(Xtr, ytr)
+        b0, coefs = multiple(Xtr, ytr)
         pred_m = b0 + Xte @ coefs
-        m_m = regression_metrics(yte, pred_m)
+        m_m = metrics(yte, pred_m)
 
         terms = " ".join(f"{c:+.3f}·{f}" for f, c in zip(features, coefs))
         st.code(f"{target} = {b0:.3f} {terms}", language=None)
         _reg_metrics_row(m_m)
 
         # Refit on z-scored X so coefficients are comparable across variables
-        Ztr, _ = zscore(Xtr, Xte)
-        _, std_coefs = ols_multiple(Ztr, ytr)
+        Ztr, _ = normalize(Xtr, Xte)
+        _, std_coefs = multiple(Ztr, ytr)
         table = pd.DataFrame(
             {"Coefficient": coefs, "Coef. standardisé": std_coefs, "r avec la cible": corr.values},
             index=features,
@@ -274,8 +281,8 @@ def render(df: pd.DataFrame) -> None:
         )
         y_cls = (yte > thr).astype(int)
         classes = ["Bas", "Élevé"]
-        res_s = evaluate(y_cls, (pred_s > thr).astype(int), 2)
-        res_m = evaluate(y_cls, (pred_m > thr).astype(int), 2)
+        res_s = assess(y_cls, (pred_s > thr).astype(int), 2)
+        res_m = assess(y_cls, (pred_m > thr).astype(int), 2)
         ts, tm = st.tabs([f"Simple ({xname})", "Multiple"])
         with ts:
             _results_block(res_s, classes, "reg_cls_s")

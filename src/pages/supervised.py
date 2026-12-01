@@ -21,7 +21,8 @@ from ..algorithms.knn import distances, knn_predict
 from ..algorithms.naive_bayes import GaussianNB, MixedNB, MultinomialNB
 from ..algorithms.decision_tree import C45
 from ..core.styles import empty_state, section
-from ..core.utils import PALETTE, SEQ_SCALE, SMS_FILE, style_fig
+from ..core.utils import MNIST_FULL_SAMPLE, PALETTE, SEQ_SCALE, SMS_FILE, style_fig
+from ..core.utils import rust_backend as backend
 
 
 # ---------- Settings ----------
@@ -122,7 +123,12 @@ def _results_block(res: dict, classes: list[str], key: str) -> None:
 
 
 # ---------- TP1 — k-NN ----------
-def _tab_knn(P: dict) -> dict:
+@st.cache_data(show_spinner="Calcul des voisins en Rust…", max_entries=2)
+def _rust_neighbors(Xtr, ytr, Xte, k, n_classes):
+    return backend.knn_sweep(Xtr, ytr, Xte, k, n_classes)
+
+
+def _tab_knn(P: dict, use_rust: bool) -> dict:
     """k-NN tab: run the chosen k, then plot the scores for k = 1 … 25."""
     st.markdown(
         "**Principe.** Pour chaque exemple de test : distance euclidienne à tous les exemples "
@@ -140,22 +146,27 @@ def _tab_knn(P: dict) -> dict:
 
     Xtr, Xte = P["X"][P["tr"]], P["X"][P["te"]]
     if norm:
-        Xtr, Xte = zscore(Xtr, Xte)
+        Xtr, Xte = (backend.zscore if use_rust else zscore)(Xtr, Xte)
     ytr, yte = P["y"][P["tr"]], P["y"][P["te"]]
-
-    D = distances(Xte, Xtr)  # computed once, reused for every k
-    pred = knn_predict(Xtr, ytr, Xte, int(k), P["k"], D=D)
-    res = evaluate(yte, pred, P["k"])
+    assess = backend.evaluate if use_rust else evaluate
+    k_max = min(25, len(ytr))
+    if use_rust:
+        predictions = _rust_neighbors(Xtr, ytr, Xte, max(25, int(k)), P["k"])
+        pred = predictions[:, min(int(k), len(ytr)) - 1]
+    else:
+        D = distances(Xte, Xtr)
+        pred = knn_predict(Xtr, ytr, Xte, int(k), P["k"], D=D)
+    res = assess(yte, pred, P["k"])
 
     section(f"Résultats — k = {int(k)}")
     _results_block(res, P["classes"], "knn")
 
-    # try every k on the same distance matrix and keep the best F1
+    # Reuse the computed neighbors for each k.
     section("Choix de k")
-    k_max = min(25, len(ytr))
     rows = []
     for kk in range(1, k_max + 1):
-        r = evaluate(yte, knn_predict(Xtr, ytr, Xte, kk, P["k"], D=D), P["k"])
+        pred = predictions[:, kk - 1] if use_rust else knn_predict(Xtr, ytr, Xte, kk, P["k"], D=D)
+        r = assess(yte, pred, P["k"])
         rows.append({"k": kk, **{m: r[m] for m in ("Accuracy", "Precision", "Recall", "F1-score")}})
     curve = pd.DataFrame(rows).set_index("k")
     best = int(curve["F1-score"].idxmax())
@@ -183,7 +194,7 @@ def _tab_knn(P: dict) -> dict:
 
 
 # ---------- TP2 — Naive Bayes ----------
-def _tab_nb(P: dict) -> dict:
+def _tab_nb(P: dict, use_rust: bool) -> dict:
     """Naive Bayes tab: mixed Gaussian/categorical model, learned parameters, SMS demo."""
     st.markdown(
         "**Principe.** Bayes : P(c | x) ∝ P(c) · Π P(xⱼ | c), en supposant les variables indépendantes. "
@@ -191,9 +202,9 @@ def _tab_nb(P: dict) -> dict:
         "Variables nominales → fréquences avec lissage de Laplace (+1)."
     )
     tr, te = P["tr"], P["te"]
-    model = MixedNB().fit(P["Xnum"][tr], P["Xcat"][tr], P["y"][tr], P["k"], P["n_values"])
+    model = (backend.MixedNB if use_rust else MixedNB)().fit(P["Xnum"][tr], P["Xcat"][tr], P["y"][tr], P["k"], P["n_values"])
     pred = model.predict(P["Xnum"][te], P["Xcat"][te])
-    res = evaluate(P["y"][te], pred, P["k"])
+    res = (backend.evaluate if use_rust else evaluate)(P["y"][te], pred, P["k"])
 
     kinds = []
     if P["num"]:
@@ -227,12 +238,12 @@ def _tab_nb(P: dict) -> dict:
                 use_container_width=True,
             )
 
-    _sms_demo()
+    _sms_demo(use_rust)
     return res
 
 
 @st.cache_data(show_spinner="Naive Bayes sur les SMS…")
-def _run_sms(seed: int) -> dict:
+def _run_sms(seed: int, use_rust: bool) -> dict:
     """TP2 as in the notebook: bag-of-words, GaussianNB vs MultinomialNB."""
     from sklearn.feature_extraction.text import CountVectorizer
 
@@ -243,14 +254,15 @@ def _run_sms(seed: int) -> dict:
     X_tr, X_te = vec.fit_transform(sms["message"].iloc[tr]), vec.transform(sms["message"].iloc[te])
 
     out = {"n": len(sms), "vocab": X_tr.shape[1]}
-    g = GaussianNB().fit(X_tr.toarray().astype(np.float32), y[tr], 2)
-    out["GaussianNB"] = evaluate(y[te], g.predict(X_te.toarray().astype(np.float32)), 2)
-    m = MultinomialNB().fit(X_tr, y[tr], 2)
-    out["MultinomialNB"] = evaluate(y[te], m.predict(X_te), 2)
+    assess = backend.evaluate if use_rust else evaluate
+    g = (backend.GaussianNB if use_rust else GaussianNB)().fit(X_tr.toarray().astype(np.float32), y[tr], 2)
+    out["GaussianNB"] = assess(y[te], g.predict(X_te.toarray().astype(np.float32)), 2)
+    m = (backend.MultinomialNB if use_rust else MultinomialNB)().fit(X_tr, y[tr], 2)
+    out["MultinomialNB"] = assess(y[te], m.predict(X_te), 2)
     return out
 
 
-def _sms_demo() -> None:
+def _sms_demo(use_rust: bool) -> None:
     """Optional SMS spam comparison, run only when the button is clicked."""
     if not SMS_FILE.exists():
         return
@@ -262,7 +274,7 @@ def _sms_demo() -> None:
     )
     if not st.button("Lancer la comparaison sur les SMS", key="sup_sms_btn"):
         return
-    out = _run_sms(43)
+    out = _run_sms(43, use_rust)
     st.caption(f"{out['n']} SMS · vocabulaire de {out['vocab']} mots · spam = classe positive.")
     table = pd.DataFrame(
         {
@@ -284,9 +296,10 @@ def _sms_demo() -> None:
 
 # ---------- TP3 — Decision trees ----------
 @st.cache_data(show_spinner="Construction de l'arbre C4.5…")
-def _fit_c45(X_tr, y_tr, k, min_leaf, max_depth, prune):
+def _fit_c45(X_tr, y_tr, k, min_leaf, max_depth, prune, use_rust):
     """Train the hand-written C4.5 tree (cached, it can be slow)."""
-    return C45(k, min_leaf=min_leaf, max_depth=max_depth, prune=prune).fit(X_tr, y_tr)
+    model = backend.C45 if use_rust else C45
+    return model(k, min_leaf=min_leaf, max_depth=max_depth, prune=prune).fit(X_tr, y_tr)
 
 
 @st.cache_resource(show_spinner="CART + élagage (validation croisée)…", max_entries=8)
@@ -320,7 +333,7 @@ def _fit_cart(X_tr, y_tr, prune: bool, seed: int):
     return full, pruned, (alphas, scores, best)
 
 
-def _tab_trees(P: dict, seed: int) -> tuple[dict, dict]:
+def _tab_trees(P: dict, seed: int, use_rust: bool) -> tuple[dict, dict]:
     """Decision tree tab: C4.5 and CART trained and shown side by side."""
     st.markdown(
         "**C4.5** (codé à la main) : coupure choisie par le **gain ratio** "
@@ -336,8 +349,8 @@ def _tab_trees(P: dict, seed: int) -> tuple[dict, dict]:
     Xtr, Xte = P["X"][P["tr"]], P["X"][P["te"]]
     ytr, yte = P["y"][P["tr"]], P["y"][P["te"]]
 
-    c45 = _fit_c45(Xtr, ytr, P["k"], int(min_leaf), int(max_depth), prune)
-    res_c45 = evaluate(yte, c45.predict(Xte), P["k"])
+    c45 = _fit_c45(Xtr, ytr, P["k"], int(min_leaf), int(max_depth), prune, use_rust)
+    res_c45 = (backend.evaluate if use_rust else evaluate)(yte, c45.predict(Xte), P["k"])
     full, cart, path = _fit_cart(Xtr, ytr, prune, seed)
     res_cart = evaluate(yte, cart.predict(Xte), P["k"])
 
@@ -375,7 +388,7 @@ def _tab_trees(P: dict, seed: int) -> tuple[dict, dict]:
 
 
 # ---------- Public renderer ----------
-def render() -> None:
+def render(*, use_rust: bool = False) -> None:
     """Draw the supervised-learning tab."""
     df: pd.DataFrame | None = st.session_state.df
     if df is None:
@@ -394,7 +407,7 @@ def render() -> None:
     if mode.startswith("Régression"):
         from . import regression
 
-        regression.render(df)
+        regression.render(df, use_rust=use_rust)
         return
 
     # pick the target, the features and the train/test split
@@ -422,9 +435,16 @@ def render() -> None:
         )
         return
 
-    # Big datasets (e.g. MNIST: 70 000 x 784) would make k-NN run out of memory
-    # and the hand-written C4.5 take minutes: work on a stratified sample.
-    if len(df) > MAX_ROWS:
+    # Keep full-data runs explicit because exact k-NN still compares every pair.
+    full_data = False
+    if use_rust and len(df) > MAX_ROWS:
+        full_data = st.checkbox(
+            f"Utiliser les {len(df):,} lignes".replace(",", " "),
+            value=st.session_state.source_name == MNIST_FULL_SAMPLE,
+            help="Le k-NN exact peut prendre du temps sur un jeu volumineux.",
+            key="sup_rust_full",
+        )
+    if len(df) > MAX_ROWS and not full_data:
         n_rows = st.slider(
             f"Taille de l'échantillon (le jeu a {len(df):,} lignes)".replace(",", " "),
             500,
@@ -443,6 +463,9 @@ def render() -> None:
             )
 
     P = _prepare(df, target, features, test_ratio, seed)
+    if not len(P["tr"]) or not len(P["te"]):
+        st.info("Il faut au moins une ligne d’apprentissage et une ligne de test.")
+        return
     st.caption(
         f"{len(P['tr'])} exemples d'apprentissage · {len(P['te'])} de test · "
         f"{P['k']} classes : {', '.join(P['classes'][:10])}{' …' if P['k'] > 10 else ''}"
@@ -452,11 +475,11 @@ def render() -> None:
         ["k-NN · TP1", "Naive Bayes · TP2", "Arbres de décision · TP3", "Comparaison"]
     )
     with tab_knn:
-        r_knn = _tab_knn(P)
+        r_knn = _tab_knn(P, use_rust)
     with tab_nb:
-        r_nb = _tab_nb(P)
+        r_nb = _tab_nb(P, use_rust)
     with tab_tree:
-        r_c45, r_cart = _tab_trees(P, seed)
+        r_c45, r_cart = _tab_trees(P, seed, use_rust)
     with tab_cmp:
         section("Les quatre modèles sur le même découpage")
         allres = {"k-NN": r_knn, "Naive Bayes": r_nb, "C4.5": r_c45, "CART": r_cart}

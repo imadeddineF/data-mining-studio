@@ -30,6 +30,34 @@ make lint      # syntax check
 make clean     # remove caches
 ```
 
+## Optional Rust engine
+
+If your checkout includes the local `rust/` directory, build the native library
+in release mode, then launch Streamlit as usual.
+
+```bash
+cargo build --release --manifest-path rust/Cargo.toml
+make run
+```
+
+Select **Rust** under **Moteur de calcul** for K-Means, K-Medoids, k-NN, Naive
+Bayes, C4.5 and linear regression. The **Python** option uses the existing
+implementations. Both engines use the same NumPy seeded split and clustering
+initialization draws. Multiple regression uses NumPy's pseudoinverse of the
+normal matrix computed in Rust. The CART comparison and the scikit-learn
+classification tab use scikit-learn.
+
+For supervised classification, select **Utiliser les … lignes** to run on the
+entire uploaded dataset. Exact k-NN and K-Medoids still have quadratic
+distance workloads. In Rust mode, clustering fits all rows and uses a sample
+of up to 2,000 rows for the elbow curve and silhouette.
+
+Run the cross-engine checks after building the library.
+
+```bash
+.venv/bin/python -m unittest discover -s rust -p 'test_*.py'
+```
+
 ## Project layout
 
 ```

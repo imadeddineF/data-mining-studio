@@ -28,6 +28,27 @@ from ..core.utils import (
 
 
 # ---------- Import ----------
+def _set_dataset(df: pd.DataFrame, name: str, history_entry: str) -> None:
+    state = st.session_state
+    state.raw_df = df.copy()
+    state.df = df.copy()
+    state.source_name = name
+    state.history = [history_entry]
+    for key in (
+        "clu_features",
+        "sup_target",
+        "sup_features",
+        "sup_rust_full",
+        "mnist_clustering",
+        "mnist_supervised",
+        "reg_target",
+        "reg_features",
+        "cls_target",
+        "cls_features",
+    ):
+        state.pop(key, None)
+
+
 def _render_import() -> None:
     """Let the user upload a file or load a demo dataset."""
     section("Importation")
@@ -48,17 +69,15 @@ def _render_import() -> None:
             key="pre_uploader",
         )
         # Read a file only once: re-reading on every rerun would wipe the cleaning/normalisation done since.
-        signature = (uploaded.name, uploaded.size) if uploaded is not None else None
-        if uploaded is not None and signature != st.session_state.get("_uploaded_sig"):
+        if uploaded is not None and uploaded.file_id != st.session_state.get("_uploaded_id"):
             try:
                 df = load_uploaded_file(uploaded)
-                st.session_state.raw_df = df.copy()
-                st.session_state.df = df.copy()
-                st.session_state.source_name = uploaded.name
-                st.session_state.history = [
-                    f"Chargé `{uploaded.name}` ({len(df)} lignes x {df.shape[1]} colonnes)"
-                ]
-                st.session_state._uploaded_sig = signature
+                _set_dataset(
+                    df,
+                    uploaded.name,
+                    f"Chargé `{uploaded.name}` ({len(df)} lignes x {df.shape[1]} colonnes)",
+                )
+                st.session_state._uploaded_id = uploaded.file_id
                 st.rerun()
             except Exception as e:
                 st.error(f"Lecture impossible : {e}. Vérifiez le format et l'encodage du fichier.")
@@ -72,11 +91,7 @@ def _render_import() -> None:
             "Charger ce jeu", use_container_width=True, type="primary", key="pre_load_sample"
         ):
             df = load_sample(sample)
-            # Keep an untouched copy (raw_df) so the user can reset later
-            st.session_state.raw_df = df.copy()
-            st.session_state.df = df.copy()
-            st.session_state.source_name = sample
-            st.session_state.history = [f"Chargé sample `{sample}` ({len(df)} x {df.shape[1]})"]
+            _set_dataset(df, sample, f"Chargé sample `{sample}` ({len(df)} x {df.shape[1]})")
             st.rerun()
 
 

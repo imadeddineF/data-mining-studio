@@ -20,29 +20,29 @@ class GaussianNB:
     def fit(self, X, y, n_classes):
         self.k = n_classes
         self.prior = class_priors(y, n_classes)
-        self.mean = np.zeros((n_classes, X.shape[1]))   # mean[c][j]
-        self.var = np.zeros((n_classes, X.shape[1]))    # var[c][j]
+        self.mean = np.zeros((n_classes, X.shape[1]))  # mean[c][j]
+        self.var = np.zeros((n_classes, X.shape[1]))  # var[c][j]
         for c in range(n_classes):
-            rows = X[y == c]                   # examples of class c only
-            self.mean[c] = rows.mean(axis=0)   # mean of each variable in class c
-            self.var[c] = rows.var(axis=0)     # variance of each variable in class c
+            rows = X[y == c]  # examples of class c only
+            self.mean[c] = rows.mean(axis=0)  # mean of each variable in class c
+            self.var[c] = rows.var(axis=0)  # variance of each variable in class c
         self.var += 1e-9 * X.var(axis=0).max() + 1e-12  # tiny value: no variance = 0
         return self
 
     def log_likelihood(self, X):
         """score[i][c] = log P(x_i | c) = sum over j of log N(x_ij ; mean_cj, var_cj)."""
         score = np.zeros((len(X), self.k))
-        for i in range(len(X)):                # every example
-            for c in range(self.k):            # every class
+        for i in range(len(X)):  # every example
+            for c in range(self.k):  # every class
                 m, v = self.mean[c], self.var[c]
                 # log of the normal density:  -½·log(2πv) - (x - m)² / (2v)
                 log_density = -0.5 * np.log(2 * np.pi * v) - (X[i] - m) ** 2 / (2 * v)
-                score[i, c] = log_density.sum()          # sum over the variables
+                score[i, c] = log_density.sum()  # sum over the variables
         return score
 
     def predict(self, X):
-        score = np.log(self.prior) + self.log_likelihood(X)   # log P(c) + log P(x | c)
-        return np.argmax(score, axis=1)        # class with the biggest score
+        score = np.log(self.prior) + self.log_likelihood(X)  # log P(c) + log P(x | c)
+        return np.argmax(score, axis=1)  # class with the biggest score
 
 
 class CategoricalNB:
@@ -56,13 +56,13 @@ class CategoricalNB:
     def fit(self, X, y, n_classes, n_values):
         self.k = n_classes
         self.prior = class_priors(y, n_classes)
-        self.log_p = []                        # one table per variable: log_p[j][c][v]
-        for j, m in enumerate(n_values):       # variable j has m possible values
+        self.log_p = []  # one table per variable: log_p[j][c][v]
+        for j, m in enumerate(n_values):  # variable j has m possible values
             table = np.zeros((n_classes, m))
             for c in range(n_classes):
-                column = X[y == c, j]          # values of variable j in class c
+                column = X[y == c, j]  # values of variable j in class c
                 for v in range(m):
-                    count = np.sum(column == v)                    # how many times value v
+                    count = np.sum(column == v)  # how many times value v
                     table[c, v] = (count + 1) / (len(column) + m)  # Laplace smoothing
             self.log_p.append(np.log(table))
         return self
@@ -73,7 +73,7 @@ class CategoricalNB:
         for i in range(len(X)):
             for c in range(self.k):
                 for j, table in enumerate(self.log_p):
-                    score[i, c] += table[c, X[i, j]]   # look up the probability of the value
+                    score[i, c] += table[c, X[i, j]]  # look up the probability of the value
         return score
 
     def predict(self, X):
@@ -92,11 +92,11 @@ class MixedNB:
 
     def predict(self, X_num, X_cat):
         n = max(len(X_num), len(X_cat))
-        score = np.tile(np.log(self.prior), (n, 1))     # start with log P(c) for every row
+        score = np.tile(np.log(self.prior), (n, 1))  # start with log P(c) for every row
         if self.g is not None:
-            score += self.g.log_likelihood(X_num)       # + numeric part
+            score += self.g.log_likelihood(X_num)  # + numeric part
         if self.c is not None:
-            score += self.c.log_likelihood(X_cat)       # + nominal part
+            score += self.c.log_likelihood(X_cat)  # + nominal part
         return np.argmax(score, axis=1)
 
 
@@ -106,20 +106,24 @@ class MultinomialNB:
 
     def fit(self, X, y, n_classes):
         self.prior = class_priors(y, n_classes)
-        V = X.shape[1]                                   # vocabulary size
+        V = X.shape[1]  # vocabulary size
         self.log_p = np.zeros((n_classes, V))
         for c in range(n_classes):
-            word_counts = np.asarray(X[y == c].sum(axis=0)).ravel()   # count of each word in c
-            total = word_counts.sum()                    # all words of class c
-            self.log_p[c] = np.log((word_counts + 1) / (total + V))   # Laplace smoothing
+            word_counts = np.asarray(X[y == c].sum(axis=0)).ravel()  # count of each word in c
+            total = word_counts.sum()  # all words of class c
+            self.log_p[c] = np.log((word_counts + 1) / (total + V))  # Laplace smoothing
         return self
 
     def predict(self, X):
         predictions = []
         for i in range(X.shape[0]):
             x = X[i]
-            x = x.toarray().ravel() if hasattr(x, "toarray") else np.ravel(x)  # word counts of SMS i
+            x = (
+                x.toarray().ravel() if hasattr(x, "toarray") else np.ravel(x)
+            )  # word counts of SMS i
             # log P(c) + sum over words of  count(word) × log P(word | c)
-            scores = [np.log(self.prior[c]) + np.sum(x * self.log_p[c]) for c in range(len(self.prior))]
+            scores = [
+                np.log(self.prior[c]) + np.sum(x * self.log_p[c]) for c in range(len(self.prior))
+            ]
             predictions.append(int(np.argmax(scores)))
         return np.array(predictions)

@@ -7,7 +7,7 @@ import streamlit as st
 # One module per tab (regression.py is opened from inside the supervised tab)
 from src.pages import classification, clustering, preprocessing, supervised
 from src.core.styles import inject_css, page_header
-from src.core.utils import ensure_state
+from src.core.utils import MNIST_FULL_SAMPLE, ensure_state, rust_backend
 
 
 # ---------------------------------------------------------------------------
@@ -40,6 +40,34 @@ def main() -> None:
         dims=f"{len(df)}x{df.shape[1]}" if df is not None else None,
     )
 
+    use_rust = False
+    if rust_backend is not None:
+        engine = st.radio(
+            "Moteur de calcul",
+            ["Python", "Rust"],
+            horizontal=True,
+            key="compute_engine",
+            help="Utilisé pour le clustering et les algorithmes des TP. CART utilise scikit-learn.",
+        )
+        use_rust = engine == "Rust"
+    ready = True
+    if use_rust:
+        try:
+            rust_backend.library()
+        except OSError:
+            st.warning(
+                "Compilez le moteur Rust depuis la racine du projet, puis relancez l’application."
+            )
+            st.code("cargo build --release --manifest-path rust/Cargo.toml", language="bash")
+            ready = False
+
+    full_mnist = st.session_state.source_name == MNIST_FULL_SAMPLE
+    if full_mnist and not use_rust:
+        st.info(
+            "Pour les algorithmes des TP sur MNIST complet, sélectionnez Rust. "
+            "En Python, utilisez l’échantillon de 2 000 lignes."
+        )
+
     tab_pre, tab_clu, tab_sup, tab_cla = st.tabs(
         [
             "Prétraitement",
@@ -53,9 +81,23 @@ def main() -> None:
     with tab_pre:
         preprocessing.render()
     with tab_clu:
-        clustering.render()
+        if ready and (
+            not full_mnist
+            or (
+                use_rust
+                and st.checkbox("Activer le clustering sur MNIST complet", key="mnist_clustering")
+            )
+        ):
+            clustering.render(use_rust=use_rust)
     with tab_sup:
-        supervised.render()
+        if ready and (
+            not full_mnist
+            or (
+                use_rust
+                and st.checkbox("Activer les TP supervisés sur MNIST complet", key="mnist_supervised")
+            )
+        ):
+            supervised.render(use_rust=use_rust)
     with tab_cla:
         classification.render()
 

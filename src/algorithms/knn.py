@@ -1,4 +1,4 @@
-"""TP1 — k-Nearest Neighbours (k-NN), written with plain loops."""
+"""TP1 — k-Nearest Neighbours (k-NN)."""
 
 import math
 
@@ -7,12 +7,12 @@ import numpy as np
 
 def euclidean_distance(a, b):
     """d(a, b) = sqrt( (a1-b1)² + (a2-b2)² + ... + (an-bn)² )"""
-    a = np.atleast_1d(a)                       # a and b are full ROWS (all columns);
-    b = np.atleast_1d(b)                       # a single value becomes a 1-column row
+    a = np.atleast_1d(a)  # a and b are full ROWS (all columns);
+    b = np.atleast_1d(b)  # a single value becomes a 1-column row
     total = 0.0
-    for col in range(len(a)):                  # works for 1 column or 1000 columns
-        total += (a[col] - b[col]) ** 2        # square the difference, ADD it to the total
-    return math.sqrt(total)                    # sqrt only ONCE, after all columns are added
+    for col in range(len(a)):  # works for 1 column or 1000 columns
+        total += (a[col] - b[col]) ** 2  # square the difference, ADD it to the total
+    return math.sqrt(total)  # sqrt only ONCE, after all columns are added
 
 
 def distances(X_test, X_train):
@@ -22,15 +22,15 @@ def distances(X_test, X_train):
     """
     X_test = np.asarray(X_test, dtype=float)
     X_train = np.asarray(X_train, dtype=float)
-    if X_test.ndim == 1:                       # data with only one column → make it a table
+    if X_test.ndim == 1:  # data with only one column → make it a table
         X_test = X_test.reshape(-1, 1)
     if X_train.ndim == 1:
         X_train = X_train.reshape(-1, 1)
-    D = np.zeros((len(X_test), len(X_train)))  # empty table
-    for i in range(len(X_test)):               # every test example
-        for j in range(len(X_train)):          # against every training example
-            D[i, j] = euclidean_distance(X_test[i], X_train[j])
-    return D
+    test_sq = (X_test**2).sum(axis=1)[:, None]
+    train_sq = (X_train**2).sum(axis=1)[None, :]
+    # Expand ||a - b||² without allocating a test × train × features array.
+    sq = test_sq + train_sq - 2 * (X_test @ X_train.T)
+    return np.sqrt(np.maximum(sq, 0.0))
 
 
 def knn_predict(X_train, y_train, X_test, k, n_classes, D=None):
@@ -40,24 +40,24 @@ def knn_predict(X_train, y_train, X_test, k, n_classes, D=None):
     classes wins. D (the distance table) can be passed to reuse it for several k.
     """
     if D is None:
-        D = distances(X_test, X_train)         # compute all distances once
+        D = distances(X_test, X_train)  # compute all distances once
     predictions = []
     for i in range(len(X_test)):
-        order = np.argsort(D[i])               # training rows sorted from closest to farthest
-        neighbours = order[:k]                 # keep the k closest
-        classes = [y_train[j] for j in neighbours]   # their classes (closest first)
+        order = np.argsort(D[i])  # training rows sorted from closest to farthest
+        neighbours = order[:k]  # keep the k closest
+        classes = [y_train[j] for j in neighbours]  # their classes (closest first)
 
-        votes = [0] * n_classes                # one counter per class
+        votes = [0] * n_classes  # one counter per class
         for c in classes:
-            votes[c] += 1                      # each neighbour votes for its class
+            votes[c] += 1  # each neighbour votes for its class
 
-        best = max(votes)                      # highest number of votes
-        tied = [c for c in range(n_classes) if votes[c] == best]   # classes with that score
+        best = max(votes)  # highest number of votes
+        tied = [c for c in range(n_classes) if votes[c] == best]  # classes with that score
         if len(tied) == 1:
-            predictions.append(tied[0])        # clear winner
+            predictions.append(tied[0])  # clear winner
         else:
-            for c in classes:                  # tie: walk from the closest neighbour
+            for c in classes:  # tie: walk from the closest neighbour
                 if c in tied:
-                    predictions.append(c)      # first one in a tied class wins
+                    predictions.append(c)  # first one in a tied class wins
                     break
     return np.array(predictions)

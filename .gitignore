@@ -88,3 +88,6 @@ requirements.lock.txt
 
 # MNIST (122 MB): over GitHub's 100 MB file limit
 data/dataset_554.arff
+
+# Local Rust project
+/rust/

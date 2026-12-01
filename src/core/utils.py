@@ -12,6 +12,13 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+try:
+    import rust.backend as rust_backend
+except ModuleNotFoundError as exc:
+    if exc.name not in {"rust", "rust.backend"}:
+        raise
+    rust_backend = None
+
 
 # ---------- Plotly theme ----------
 # Colours match the dark app frame: blue accent first, then greys, then a few hues.
@@ -190,7 +197,8 @@ def read_arff(text: str) -> pd.DataFrame:
 # Bundled data lives in <project>/data.
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"  # project_root/data
 MNIST_FILE = DATA_DIR / "dataset_554.arff"
-MNIST_ROWS = 5000  # rows sampled from MNIST to keep the app fast
+MNIST_ROWS = 2000  # rows sampled from MNIST to keep the app fast
+MNIST_FULL_SAMPLE = "MNIST — fichier ARFF complet (70 000 lignes)"
 
 
 @st.cache_data(show_spinner="Lecture de MNIST (70 000 lignes)…")
@@ -222,11 +230,15 @@ for _f in sorted(TP_DIR.glob("*")):
         SAMPLES[f"TP · {_f.name}"] = f"file:{_f}"
 if MNIST_FILE.exists():
     SAMPLES[f"MNIST — chiffres manuscrits ({MNIST_ROWS} lignes)"] = "mnist"
+    SAMPLES[MNIST_FULL_SAMPLE] = "mnist_full"
 
 
 def load_sample(name: str) -> pd.DataFrame:
     """Load a built-in sklearn dataset or a bundled ARFF file."""
     key = SAMPLES[name]
+    if key == "mnist_full":
+        return _load_mnist_full()
+
     # Bundled ARFF files from data/arff.
     if key.startswith("arff:"):
         with open(DATA_DIR / "arff" / key.split(":", 1)[1], "rb") as fh:
