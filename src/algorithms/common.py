@@ -38,27 +38,66 @@ def confusion_matrix(y_true, y_pred, k):
 def evaluate(y_true, y_pred, k):
     """Accuracy + Precision / Recall / F1 per class, then their average (macro)."""
     cm = confusion_matrix(y_true, y_pred, k)
-    precision, recall, f1 = [], [], []
+
+    precisions, recalls, f1_scores = [], [], []
+
     for c in range(k):  # one class at a time
         tp = cm[c, c]  # true positives: real c, predicted c
         fp = cm[:, c].sum() - tp  # false positives: predicted c but not c
         fn = cm[c, :].sum() - tp  # false negatives: real c but missed
-        p = tp / (tp + fp) if tp + fp > 0 else 0.0  # precision
-        r = tp / (tp + fn) if tp + fn > 0 else 0.0  # recall
-        f = 2 * p * r / (p + r) if p + r > 0 else 0.0  # F1 = harmonic mean of p and r
-        precision.append(p)
-        recall.append(r)
-        f1.append(f)
-    accuracy = np.trace(cm) / cm.sum()  # correct predictions (diagonal) / total
+
+        p = precision(tp, fp)
+        r = recall(tp, fn)
+        precisions.append(p)
+        recalls.append(r)
+        f1_scores.append(f1_score(p, r))
+
     return {
-        "Accuracy": accuracy,
-        "Precision": np.mean(precision),  # macro average = simple mean over classes
-        "Recall": np.mean(recall),
-        "F1-score": np.mean(f1),
+        "Accuracy": accuracy(cm),
+        "Precision": np.mean(precisions),  # macro average = simple mean over classes
+        "Recall": np.mean(recalls),
+        "F1-score": np.mean(f1_scores),
         "cm": cm,
         "per_class": {
-            "Precision": np.array(precision),
-            "Recall": np.array(recall),
-            "F1-score": np.array(f1),
+            "Precision": np.array(precisions),
+            "Recall": np.array(recalls),
+            "F1-score": np.array(f1_scores),
         },
     }
+
+
+
+
+# ---------------------- Functions --------------------------------------------
+
+
+def accuracy(cm):
+    """Correct predictions divided by total predictions."""
+    correct_predictions = np.trace(cm)
+    total_predictions = cm.sum()
+    return correct_predictions / total_predictions
+
+
+def precision(true_positives, false_positives):
+    """Precision = true positives / (true positives + false positives)"""
+    predicted_positives = true_positives + false_positives
+    if predicted_positives <= 0:
+        return 0.0
+    return true_positives / predicted_positives
+
+
+def recall(true_positives, false_negatives):
+    """Recall = true positives / (true positives + false negatives)"""
+    actual_positives = true_positives + false_negatives
+    if actual_positives <= 0:
+        return 0.0
+    return true_positives / actual_positives
+
+
+def f1_score(precision_value, recall_value):
+    """F1-score = 2 * precision * recall / (precision + recall)"""
+    denominator = precision_value + recall_value
+    if denominator <= 0:
+        return 0.0
+    numerator = 2 * precision_value * recall_value
+    return numerator / denominator

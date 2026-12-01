@@ -5,7 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 # One module per tab (regression.py is opened from inside the supervised tab)
-from src.pages import classification, clustering, preprocessing, supervised
+from src.pages import clustering, preprocessing, supervised
 from src.core.styles import inject_css, page_header
 from src.core.utils import MNIST_FULL_SAMPLE, ensure_state, rust_backend
 
@@ -29,7 +29,7 @@ ensure_state()  # create the shared variables (dataset, history...)
 # Main
 # ---------------------------------------------------------------------------
 def main() -> None:
-    """Draw the header, then the four tabs."""
+    """Draw the header and the app tabs."""
     df = st.session_state.df  # current dataset, None until one is loaded
 
     # Header: title, plus the name and size of the loaded dataset
@@ -64,16 +64,15 @@ def main() -> None:
     full_mnist = st.session_state.source_name == MNIST_FULL_SAMPLE
     if full_mnist and not use_rust:
         st.info(
-            "Pour les algorithmes des TP sur MNIST complet, sélectionnez Rust. "
-            "En Python, utilisez l’échantillon de 2 000 lignes."
+            "Sur MNIST complet, le clustering nécessite Rust. "
+            "Les TP supervisés en Python commencent avec un échantillon de 5 000 lignes."
         )
 
-    tab_pre, tab_clu, tab_sup, tab_cla = st.tabs(
+    tab_pre, tab_clu, tab_sup = st.tabs(
         [
             "Prétraitement",
             "Clustering",
             "Supervisé · TP 1-4",
-            "Classification (scikit-learn)",
         ]
     )
 
@@ -92,14 +91,9 @@ def main() -> None:
     with tab_sup:
         if ready and (
             not full_mnist
-            or (
-                use_rust
-                and st.checkbox("Activer les TP supervisés sur MNIST complet", key="mnist_supervised")
-            )
+            or st.checkbox("Activer les TP supervisés sur MNIST complet", key="mnist_supervised")
         ):
             supervised.render(use_rust=use_rust)
-    with tab_cla:
-        classification.render()
 
 
 if __name__ == "__main__":

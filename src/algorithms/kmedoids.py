@@ -27,13 +27,19 @@ def kmedoids(
     medoid_idx = [int(rng.integers(n))]
     for _ in range(1, k):
         d_to_nearest = np.min(D[:, medoid_idx], axis=1)
-        probs = d_to_nearest / d_to_nearest.sum() if d_to_nearest.sum() > 0 else np.full(n, 1 / n)
-        medoid_idx.append(int(rng.choice(n, p=probs)))
+        total_distance = d_to_nearest.sum()
+        if total_distance > 0:
+            probabilities = d_to_nearest / total_distance
+        else:
+            probabilities = np.full(n, 1 / n)
+        next_medoid = rng.choice(n, p=probabilities)
+        medoid_idx.append(int(next_medoid))
     medoid_idx = np.array(medoid_idx, dtype=int)
 
     def _cost(idx):
         """Total distance from every point to its nearest medoid."""
-        return float(np.sum(np.min(D[:, idx], axis=1)))
+        nearest_distances = np.min(D[:, idx], axis=1)
+        return float(nearest_distances.sum())
 
     cost = _cost(medoid_idx)
     labels = np.argmin(D[:, medoid_idx], axis=1)
@@ -45,8 +51,10 @@ def kmedoids(
             cluster_pts = np.where(labels == j)[0]
             if cluster_pts.size == 0:
                 continue
-            within = D[np.ix_(cluster_pts, cluster_pts)].sum(axis=1)
-            best = cluster_pts[int(np.argmin(within))]
+            member_distances = D[np.ix_(cluster_pts, cluster_pts)]
+            total_distances = member_distances.sum(axis=1)
+            closest_member = int(np.argmin(total_distances))
+            best = cluster_pts[closest_member]
             if best != medoid_idx[j]:
                 trial = medoid_idx.copy()
                 trial[j] = best
@@ -62,5 +70,6 @@ def kmedoids(
 
     # Inertia uses squared distances so it is comparable with K-Means
     centers = X[medoid_idx]
-    inertia = float(np.sum(np.min(D[:, medoid_idx], axis=1) ** 2))
+    nearest_distances = np.min(D[:, medoid_idx], axis=1)
+    inertia = float(np.sum(nearest_distances ** 2))
     return ClusterResult(labels=labels, centers=centers, inertia=inertia, n_iter=it + 1)

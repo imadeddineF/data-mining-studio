@@ -38,7 +38,7 @@ def _set_dataset(df: pd.DataFrame, name: str, history_entry: str) -> None:
         "clu_features",
         "sup_target",
         "sup_features",
-        "sup_rust_full",
+        "sup_rows",
         "mnist_clustering",
         "mnist_supervised",
         "reg_target",
@@ -284,9 +284,13 @@ def _render_normalisation() -> None:
         )
 
     if apply and target:
-        scaler = MinMaxScaler() if method.startswith("Min") else StandardScaler()
+        if method.startswith("Min"):
+            scaler = MinMaxScaler()
+        else:
+            scaler = StandardScaler()
         new_df = df.copy()
-        new_df[target] = scaler.fit_transform(new_df[target])
+        scaled_values = scaler.fit_transform(new_df[target])
+        new_df[target] = scaled_values
         st.session_state.df = new_df
         log_step(f"Normalisation `{method}` appliquée sur {len(target)} colonnes.")
         st.success(f"Normalisation **{method}** appliquée sur {len(target)} colonnes.")

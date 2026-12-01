@@ -8,6 +8,8 @@ CART is scikit-learn's DecisionTreeClassifier, exactly as in TP3.
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -16,17 +18,17 @@ import streamlit as st
 from sklearn.model_selection import cross_val_score
 from sklearn.tree import DecisionTreeClassifier, export_text
 
-from ..algorithms.common import train_test_split, zscore, evaluate
-from ..algorithms.knn import distances, knn_predict
+from ..algorithms.common import evaluate, train_test_split
+from ..algorithms.knn import knn_sweep
 from ..algorithms.naive_bayes import GaussianNB, MixedNB, MultinomialNB
 from ..algorithms.decision_tree import C45
 from ..core.styles import empty_state, section
-from ..core.utils import MNIST_FULL_SAMPLE, PALETTE, SEQ_SCALE, SMS_FILE, style_fig
+from ..core.utils import PALETTE, SEQ_SCALE, SMS_FILE, style_fig
 from ..core.utils import rust_backend as backend
 
 
 # ---------- Settings ----------
-MAX_ROWS = 5000  # above this, the tab works on a stratified sample
+DEFAULT_ROWS = 5_000
 
 
 # ---------- Data preparation (shared by every algorithm) ----------
@@ -50,22 +52,24 @@ def _prepare(
 
     # numeric: fill with the training median; nominal: fill with the training mode
     Xn = data[num].astype(float).copy()
-    Xn = Xn.fillna(Xn.iloc[tr].median()).fillna(0.0)
+    training_medians = Xn.iloc[tr].median()
+    Xn = Xn.fillna(training_medians)
+    Xn = Xn.fillna(0.0)
     Xc = data[cat].astype(str).replace("nan", np.nan).copy()
     for c in cat:
         mode = Xc[c].iloc[tr].mode()
         Xc[c] = Xc[c].fillna(mode.iloc[0] if len(mode) else "?")
 
     # nominal → integer codes (for Naive Bayes) and one-hot 0/1 (for k-NN and trees)
-    codes = (
-        np.column_stack([pd.Categorical(Xc[c]).codes for c in cat])
-        if cat
-        else np.zeros((len(data), 0), int)
-    )
-    n_values = [len(pd.Categorical(Xc[c]).categories) for c in cat]
-    onehot = (
-        pd.get_dummies(Xc, prefix_sep="=", dtype=float) if cat else pd.DataFrame(index=data.index)
-    )
+    if cat:
+        categories = [pd.Categorical(Xc[c]) for c in cat]
+        codes = np.column_stack([column.codes for column in categories])
+        n_values = [len(column.categories) for column in categories]
+        onehot = pd.get_dummies(Xc, prefix_sep="=", dtype=float)
+    else:
+        codes = np.zeros((len(data), 0), int)
+        n_values = []
+        onehot = pd.DataFrame(index=data.index)
     X_all = pd.concat([Xn, onehot], axis=1)
 
     return dict(
@@ -135,27 +139,20 @@ def _tab_knn(P: dict, use_rust: bool) -> dict:
         "d'apprentissage, on garde les *k* plus proches, vote majoritaire. "
         "En cas d'égalité, la classe du plus proche voisin l'emporte."
     )
-    c = st.columns([1, 1, 2])
-    k = c[0].number_input("k (voisins)", 1, 50, 5, key="sup_knn_k")
-    norm = c[1].checkbox(
-        "Normalisation z-score",
-        True,
-        key="sup_knn_norm",
-        help="Moyenne et écart-type calculés sur l'apprentissage seulement.",
-    )
+    controls, _ = st.columns([1, 3])
+    k = controls.number_input("k (voisins)", 1, 50, 5, key="sup_knn_k")
 
     Xtr, Xte = P["X"][P["tr"]], P["X"][P["te"]]
-    if norm:
-        Xtr, Xte = (backend.zscore if use_rust else zscore)(Xtr, Xte)
     ytr, yte = P["y"][P["tr"]], P["y"][P["te"]]
     assess = backend.evaluate if use_rust else evaluate
     k_max = min(25, len(ytr))
+    selected_k = min(int(k), len(ytr))
+    sweep_max = max(k_max, selected_k)
     if use_rust:
-        predictions = _rust_neighbors(Xtr, ytr, Xte, max(25, int(k)), P["k"])
-        pred = predictions[:, min(int(k), len(ytr)) - 1]
+        predictions = _rust_neighbors(Xtr, ytr, Xte, sweep_max, P["k"])
     else:
-        D = distances(Xte, Xtr)
-        pred = knn_predict(Xtr, ytr, Xte, int(k), P["k"], D=D)
+        predictions = knn_sweep(Xtr, ytr, Xte, sweep_max, P["k"])
+    pred = predictions[:, selected_k - 1]
     res = assess(yte, pred, P["k"])
 
     section(f"Résultats — k = {int(k)}")
@@ -164,10 +161,18 @@ def _tab_knn(P: dict, use_rust: bool) -> dict:
     # Reuse the computed neighbors for each k.
     section("Choix de k")
     rows = []
-    for kk in range(1, k_max + 1):
-        pred = predictions[:, kk - 1] if use_rust else knn_predict(Xtr, ytr, Xte, kk, P["k"], D=D)
-        r = assess(yte, pred, P["k"])
-        rows.append({"k": kk, **{m: r[m] for m in ("Accuracy", "Precision", "Recall", "F1-score")}})
+    for neighbors in range(1, k_max + 1):
+        pred = predictions[:, neighbors - 1]
+        scores = assess(yte, pred, P["k"])
+        rows.append(
+            {
+                "k": neighbors,
+                "Accuracy": scores["Accuracy"],
+                "Precision": scores["Precision"],
+                "Recall": scores["Recall"],
+                "F1-score": scores["F1-score"],
+            }
+        )
     curve = pd.DataFrame(rows).set_index("k")
     best = int(curve["F1-score"].idxmax())
     fig = go.Figure()
@@ -202,9 +207,18 @@ def _tab_nb(P: dict, use_rust: bool) -> dict:
         "Variables nominales → fréquences avec lissage de Laplace (+1)."
     )
     tr, te = P["tr"], P["te"]
-    model = (backend.MixedNB if use_rust else MixedNB)().fit(P["Xnum"][tr], P["Xcat"][tr], P["y"][tr], P["k"], P["n_values"])
-    pred = model.predict(P["Xnum"][te], P["Xcat"][te])
-    res = (backend.evaluate if use_rust else evaluate)(P["y"][te], pred, P["k"])
+    model_class = backend.MixedNB if use_rust else MixedNB
+    assess = backend.evaluate if use_rust else evaluate
+    model = model_class()
+    model.fit(
+        P["Xnum"][tr],
+        P["Xcat"][tr],
+        P["y"][tr],
+        P["k"],
+        P["n_values"],
+    )
+    predictions = model.predict(P["Xnum"][te], P["Xcat"][te])
+    res = assess(P["y"][te], predictions, P["k"])
 
     kinds = []
     if P["num"]:
@@ -333,6 +347,82 @@ def _fit_cart(X_tr, y_tr, prune: bool, seed: int):
     return full, pruned, (alphas, scores, best)
 
 
+def _pruning_summary(before: int, after: int, prune: bool, alpha=None) -> None:
+    if not prune:
+        st.caption(f"Sans élagage · {after} feuilles")
+        return
+
+    columns = st.columns(4 if alpha is not None else 3)
+    columns[0].metric("Feuilles avant", before)
+    columns[1].metric("Feuilles après", after)
+    columns[2].metric("Feuilles en moins", before - after)
+    if alpha is not None:
+        columns[3].metric("α retenu", f"{alpha:.4g}", help="Force d’élagage choisie par validation croisée.")
+
+
+def _tree_view(root, read_node, key: str) -> None:
+    """Show a short decision diagram rooted at the branch selected in the UI."""
+    nodes = {}
+    pending = [(root, "")]
+    while pending:
+        node, path = pending.pop()
+        label, samples, children = read_node(node)
+        nodes[path] = label, samples, bool(children)
+        if children:
+            left, right = children
+            pending.append((right, path + "D"))
+            pending.append((left, path + "G"))
+
+    branches = [path for path, (_, _, is_split) in nodes.items() if is_split]
+    focus = ""
+    if len(branches) > 1:
+        focus = st.selectbox(
+            "Branche à explorer",
+            branches,
+            format_func=lambda path: "Racine" if not path else f"{path} · {nodes[path][0]}",
+            key=f"{key}_branch",
+        )
+
+    dot = [
+        "digraph Tree {",
+        'graph [bgcolor="transparent", ordering=out, splines=spline, ranksep=0.6, nodesep=0.25, pad=0.12]',
+        'node [shape=box, style=filled, fontname="sans-serif", fontsize=13,'
+        ' fontcolor="#FAFAFA", margin="0.18,0.10"]',
+        'edge [color="#737373", fontcolor="#D4D4D4", fontname="sans-serif", fontsize=12]',
+    ]
+    hidden_branches = False
+    for path, (label, samples, is_split) in nodes.items():
+        if not path.startswith(focus):
+            continue
+        depth = len(path) - len(focus)
+        if depth > 2:
+            continue
+
+        node_id = f"n{path}"
+        short_label = label if len(label) <= 36 else f"{label[:33]}…"
+        caption = f"{short_label}\n{samples} ex. d’apprentissage"
+        if is_split and depth == 2:
+            hidden_branches = True
+            fill, border = "#242424", "#737373"
+            caption += "\nSuite de la branche ↓"
+        elif is_split:
+            fill, border = "#142644", "#3B82F6"
+        else:
+            fill, border = "#103329", "#10B981"
+        dot.append(
+            f'{node_id} [label={json.dumps(caption, ensure_ascii=False)}, '
+            f'tooltip={json.dumps(label, ensure_ascii=False)}, fillcolor="{fill}", color="{border}"]'
+        )
+        if depth > 0:
+            answer = "Oui" if path.endswith("G") else "Non"
+            dot.append(f'n{path[:-1]} -> {node_id} [label="{answer}"]')
+
+    dot.append("}")
+    if hidden_branches:
+        st.caption("G = Oui (gauche) · D = Non (droite). Sélectionnez une branche pour voir la suite.")
+    st.graphviz_chart("\n".join(dot), use_container_width=True)
+
+
 def _tab_trees(P: dict, seed: int, use_rust: bool) -> tuple[dict, dict]:
     """Decision tree tab: C4.5 and CART trained and shown side by side."""
     st.markdown(
@@ -341,35 +431,66 @@ def _tab_trees(P: dict, seed: int, use_rust: bool) -> tuple[dict, dict]:
         "**CART** (scikit-learn) : coupure par l'**indice de Gini**, élagage **coût-complexité** "
         "(α choisi par validation croisée)."
     )
-    c = st.columns(3)
-    prune = c[0].checkbox("Élagage", True, key="sup_tree_prune")
-    min_leaf = c[1].number_input("Exemples min. par branche", 1, 50, 2, key="sup_tree_minleaf")
-    max_depth = c[2].number_input("Profondeur max.", 1, 30, 12, key="sup_tree_depth")
+    prune = st.checkbox("Élagage", True, key="sup_tree_prune")
 
     Xtr, Xte = P["X"][P["tr"]], P["X"][P["te"]]
     ytr, yte = P["y"][P["tr"]], P["y"][P["te"]]
 
-    c45 = _fit_c45(Xtr, ytr, P["k"], int(min_leaf), int(max_depth), prune, use_rust)
-    res_c45 = (backend.evaluate if use_rust else evaluate)(yte, c45.predict(Xte), P["k"])
-    full, cart, path = _fit_cart(Xtr, ytr, prune, seed)
-    res_cart = evaluate(yte, cart.predict(Xte), P["k"])
-
     t1, t2 = st.tabs(["C4.5", "CART"])
     with t1:
-        n_after = C45.count_leaves(c45.root)
-        st.caption(
-            f"Feuilles : {c45.leaves_before} avant élagage → {n_after} après."
-            if prune
-            else f"Feuilles : {n_after} (sans élagage)."
+        leaf_control, depth_control = st.columns(2)
+        min_leaf = leaf_control.number_input(
+            "Exemples min. dans chaque nœud enfant",
+            1,
+            50,
+            2,
+            key="sup_tree_minleaf",
+            help="Une coupure crée deux nœuds enfants. Chacun doit contenir au moins ce nombre d’exemples.",
         )
-        _results_block(res_c45, P["classes"], "c45")
+        max_depth = depth_control.number_input("Profondeur max.", 1, 30, 12, key="sup_tree_depth")
+        c45 = _fit_c45(Xtr, ytr, P["k"], int(min_leaf), int(max_depth), prune, use_rust)
+        assess = backend.evaluate if use_rust else evaluate
+        c45_predictions = c45.predict(Xte)
+        res_c45 = assess(yte, c45_predictions, P["k"])
+        _pruning_summary(c45.leaves_before, C45.count_leaves(c45.root), prune)
+
+        def read_c45_node(node):
+            if "feature" not in node:
+                return f"Classe : {P['classes'][node['class']]}", node["n"], ()
+            feature = P["names"][node["feature"]]
+            return f"{feature} ≤ {node['threshold']:.4g} ?", node["n"], (node["left"], node["right"])
+
         section("Arbre C4.5")
-        st.code(c45.to_text(P["names"], P["classes"]), language=None)
+        _tree_view(c45.root, read_c45_node, "c45")
+        with st.expander("Règles complètes en texte"):
+            st.code(c45.to_text(P["names"], P["classes"]), language=None)
+        section("Résultats sur le test")
+        _results_block(res_c45, P["classes"], "c45")
     with t2:
-        st.caption(
-            f"Feuilles : {full.get_n_leaves()} avant élagage → {cart.get_n_leaves()} après."
-            + (f" α = {path[2]:.4f}" if path else "")
-        )
+        full, cart, path = _fit_cart(Xtr, ytr, prune, seed)
+        cart_predictions = cart.predict(Xte)
+        res_cart = evaluate(yte, cart_predictions, P["k"])
+        alpha = path[2] if path else None
+        _pruning_summary(full.get_n_leaves(), cart.get_n_leaves(), prune, alpha)
+        tree = cart.tree_
+
+        def read_cart_node(node):
+            samples = tree.n_node_samples[node]
+            left, right = tree.children_left[node], tree.children_right[node]
+            if left == right:
+                class_index = cart.classes_[np.argmax(tree.value[node, 0])]
+                return f"Classe : {P['classes'][class_index]}", samples, ()
+            feature = P["names"][tree.feature[node]]
+            return f"{feature} ≤ {tree.threshold[node]:.4g} ?", samples, (left, right)
+
+        section("Arbre CART")
+        _tree_view(0, read_cart_node, "cart")
+        with st.expander("Règles en texte"):
+            st.code(
+                export_text(cart, feature_names=P["names"], class_names=P["classes"], decimals=3),
+                language=None,
+            )
+        section("Résultats sur le test")
         _results_block(res_cart, P["classes"], "cart")
         if path:
             alphas, scores, best = path
@@ -378,12 +499,8 @@ def _tab_trees(P: dict, seed: int, use_rust: bool) -> tuple[dict, dict]:
             )
             fig.add_vline(x=best, line_dash="dash", line_color=PALETTE[1])
             fig.update_layout(xaxis_title="ccp_alpha", yaxis_title="Accuracy (validation croisée)")
-            st.plotly_chart(style_fig(fig, 300), use_container_width=True, key="cart_alpha")
-        section("Arbre CART")
-        st.code(
-            export_text(cart, feature_names=P["names"], class_names=P["classes"], decimals=3),
-            language=None,
-        )
+            with st.expander("Choix du paramètre d’élagage α"):
+                st.plotly_chart(style_fig(fig, 300), use_container_width=True, key="cart_alpha")
     return res_c45, res_cart
 
 
@@ -435,32 +552,39 @@ def render(*, use_rust: bool = False) -> None:
         )
         return
 
-    # Keep full-data runs explicit because exact k-NN still compares every pair.
-    full_data = False
-    if use_rust and len(df) > MAX_ROWS:
-        full_data = st.checkbox(
-            f"Utiliser les {len(df):,} lignes".replace(",", " "),
-            value=st.session_state.source_name == MNIST_FULL_SAMPLE,
-            help="Le k-NN exact peut prendre du temps sur un jeu volumineux.",
-            key="sup_rust_full",
-        )
-    if len(df) > MAX_ROWS and not full_data:
-        n_rows = st.slider(
-            f"Taille de l'échantillon (le jeu a {len(df):,} lignes)".replace(",", " "),
-            500,
-            min(len(df), 10_000),
-            MAX_ROWS,
-            500,
+    total_rows = len(df)
+    if total_rows > DEFAULT_ROWS:
+        row_options = list(range(500, DEFAULT_ROWS + 1, 500))
+        row_options.extend(range(2 * DEFAULT_ROWS, total_rows, DEFAULT_ROWS))
+        row_options.append(total_rows)
+        n_rows = st.select_slider(
+            "Taille de l'échantillon",
+            options=row_options,
+            value=DEFAULT_ROWS,
+            format_func=lambda count: (
+                f"Toutes les lignes ({count:,})" if count == total_rows else f"{count:,}"
+            ).replace(",", " "),
             key="sup_rows",
-            help="Échantillon stratifié sur la classe. Plus grand = plus lent (surtout C4.5).",
+            help="Échantillon stratifié sur la classe. Le k-NN exact et C4.5 peuvent prendre du temps.",
         )
-        if n_rows < len(df):
-            frac = n_rows / len(df)
-            df = (
-                df.groupby(df[target].astype(str), group_keys=False, observed=True)
-                .apply(lambda g: g.sample(max(1, round(len(g) * frac)), random_state=seed))
-                .reset_index(drop=True)
-            )
+        if n_rows < total_rows:
+            groups = list(df.groupby(df[target].astype(str), observed=True))
+            # Reserve one row per group, then distribute the remaining quota proportionally.
+            remaining_sample = n_rows - len(groups)
+            remaining_rows = total_rows - len(groups)
+            sampled_groups = []
+            cumulative_rows = 0
+            allocated_rows = 0
+            for _, group in groups:
+                cumulative_rows += len(group) - 1
+                cumulative_quota = cumulative_rows * remaining_sample // remaining_rows
+                group_size = 1 + cumulative_quota - allocated_rows
+                # -------------------------------------------------- 
+                sampled_groups.append(group.sample(n=group_size, random_state=seed))
+                # --------------------------------------------------
+
+                allocated_rows = cumulative_quota
+            df = pd.concat(sampled_groups, ignore_index=True)
 
     P = _prepare(df, target, features, test_ratio, seed)
     if not len(P["tr"]) or not len(P["te"]):

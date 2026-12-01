@@ -281,8 +281,10 @@ def render(df: pd.DataFrame, *, use_rust: bool = False) -> None:
         )
         y_cls = (yte > thr).astype(int)
         classes = ["Bas", "Élevé"]
-        res_s = assess(y_cls, (pred_s > thr).astype(int), 2)
-        res_m = assess(y_cls, (pred_m > thr).astype(int), 2)
+        simple_classes = (pred_s > thr).astype(int)
+        multiple_classes = (pred_m > thr).astype(int)
+        res_s = assess(y_cls, simple_classes, 2)
+        res_m = assess(y_cls, multiple_classes, 2)
         ts, tm = st.tabs([f"Simple ({xname})", "Multiple"])
         with ts:
             _results_block(res_s, classes, "reg_cls_s")

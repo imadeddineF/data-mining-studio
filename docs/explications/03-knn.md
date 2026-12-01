@@ -61,17 +61,14 @@ for row in neighbours:
 
 ---
 
-## The interface — supervised.py `_tab_knn` (lines 96–137)
+## The interface — supervised.py `_tab_knn`
 
 ```python
 k = number_input("k (voisins)", 1, 50, 5)
-norm = checkbox("Normalisation z-score", True)
 Xtr, Xte = P["X"][P["tr"]], P["X"][P["te"]]         # one-hot matrix split
-if norm:
-    Xtr, Xte = A.zscore(Xtr, Xte)                    # μ, σ of training only
 ```
-Z-score on by default: computed on training only (no leakage). If you
-already did Min-Max in preprocessing, you can uncheck it.
+k-NN uses the working dataset, including any Min-Max or Z-score
+transformation applied in **Prétraitement**.
 
 ```python
 D = A.distances(Xte, Xtr)                            # computed ONCE
@@ -94,6 +91,6 @@ best = int(curve["F1-score"].idxmax())
 ## Oral summary
 "k-NN memorizes the training set. For a test point I compute all the
 Euclidean distances with a vectorized formula, keep the k closest with
-argsort, and vote with bincount; ties go to the nearest neighbour. I
-normalize with z-score using the training statistics only, and I plot the
-scores for k from 1 to 25 to choose k."
+argsort, and vote with bincount; ties go to the nearest neighbour. I use
+the values prepared in the Prétraitement tab and plot the scores for k
+from 1 to 25 to choose k."

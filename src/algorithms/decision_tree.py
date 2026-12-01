@@ -15,11 +15,16 @@ def entropy(counts: np.ndarray) -> np.ndarray:
     vector per row (then one entropy per row is returned).
     """
     counts = np.asarray(counts, dtype=float)
-    n = counts.sum(axis=-1, keepdims=True)
-    p = np.divide(counts, n, out=np.zeros_like(counts), where=n > 0)
+    totals = counts.sum(axis=-1, keepdims=True)
+    probabilities = np.divide(
+        counts, totals, out=np.zeros_like(counts), where=totals > 0
+    )
     # 0 · log2(0) is taken as 0
-    log_p = np.log2(p, out=np.zeros_like(p), where=p > 0)
-    return -(p * log_p).sum(axis=-1)
+    log_probabilities = np.log2(
+        probabilities, out=np.zeros_like(probabilities), where=probabilities > 0
+    )
+    entropy_terms = probabilities * log_probabilities
+    return -entropy_terms.sum(axis=-1)
 
 
 def best_split(X, y, n_classes: int, min_leaf: int = 2):
@@ -38,7 +43,8 @@ def best_split(X, y, n_classes: int, min_leaf: int = 2):
     n = len(y)
     if n < 2 * min_leaf:
         return None
-    parent_entropy = entropy(np.bincount(y, minlength=n_classes))
+    parent_counts = np.bincount(y, minlength=n_classes)
+    parent_entropy = entropy(parent_counts)
     onehot = np.eye(n_classes, dtype=int)[y]  # row i = class of sample i as 0/1
 
     # Cut i puts the first i+1 sorted samples on the left (i = 0 … n-2)
@@ -61,7 +67,9 @@ def best_split(X, y, n_classes: int, min_leaf: int = 2):
         right_counts = onehot.sum(axis=0) - left_counts
 
         # 3. Information gain of every cut
-        gain = parent_entropy - w_left * entropy(left_counts) - (1 - w_left) * entropy(right_counts)
+        left_contribution = w_left * entropy(left_counts)
+        right_contribution = (1 - w_left) * entropy(right_counts)
+        gain = parent_entropy - left_contribution - right_contribution
 
         # 4. A cut is valid only between two different values, with big enough branches
         valid = (x_sorted[1:] != x_sorted[:-1]) & big_enough
@@ -71,10 +79,14 @@ def best_split(X, y, n_classes: int, min_leaf: int = 2):
         i = int(np.argmax(gain))
         if gain[i] <= 0:
             continue
-        w = w_left[i]
-        split_info = -(w * np.log2(w) + (1 - w) * np.log2(1 - w))
+        left_fraction = w_left[i]
+        right_fraction = 1 - left_fraction
+        left_term = left_fraction * np.log2(left_fraction)
+        right_term = right_fraction * np.log2(right_fraction)
+        split_info = -(left_term + right_term)
+        gain_ratio = gain[i] / split_info
         threshold = (x_sorted[i] + x_sorted[i + 1]) / 2  # midpoint between two values
-        candidates.append((gain[i], gain[i] / split_info, f, threshold))
+        candidates.append((gain[i], gain_ratio, f, threshold))
 
     if not candidates:
         return None
@@ -95,11 +107,13 @@ def pessimistic_errors(n, e):
     """Pessimistic number of errors of a leaf with n examples and e errors."""
     if e == 0:
         return n * (1 - CF ** (1 / n))  # special formula when no error
-    f = e / n  # observed error rate
-    upper = (f + Z**2 / (2 * n) + Z * math.sqrt(f / n - f**2 / n + Z**2 / (4 * n**2))) / (
-        1 + Z**2 / n
-    )
-    return n * upper  # rate → number of errors
+    observed_rate = e / n
+    adjustment = Z**2 / (2 * n)
+    uncertainty = observed_rate / n - observed_rate**2 / n + Z**2 / (4 * n**2)
+    margin = Z * math.sqrt(uncertainty)
+    denominator = 1 + Z**2 / n
+    upper_error_rate = (observed_rate + adjustment + margin) / denominator
+    return n * upper_error_rate
 
 
 class C45:

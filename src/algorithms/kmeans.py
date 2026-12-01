@@ -38,11 +38,16 @@ def kmeans(
     idx0 = int(rng.integers(n))
     centers = [X[idx0]]
     for _ in range(1, k):
-        d2 = np.min(
-            np.linalg.norm(X[:, None, :] - np.array(centers)[None, :, :], axis=2) ** 2, axis=1
-        )
-        probs = d2 / d2.sum() if d2.sum() > 0 else np.full(n, 1 / n)
-        centers.append(X[rng.choice(n, p=probs)])
+        current_centers = np.array(centers)
+        distances = np.linalg.norm(X[:, None, :] - current_centers[None, :, :], axis=2)
+        nearest_squared_distances = np.min(distances ** 2, axis=1)
+        total_distance = nearest_squared_distances.sum()
+        if total_distance > 0:
+            probabilities = nearest_squared_distances / total_distance
+        else:
+            probabilities = np.full(n, 1 / n)
+        next_center = rng.choice(n, p=probabilities)
+        centers.append(X[next_center])
     centers = np.array(centers, dtype=float)
 
     labels = np.zeros(n, dtype=int)
@@ -52,12 +57,15 @@ def kmeans(
         new_labels = np.argmin(dists, axis=1)
 
         # Update step: move each center to the mean of its points (keep it if the cluster is empty)
-        new_centers = np.array(
-            [
-                X[new_labels == j].mean(axis=0) if np.any(new_labels == j) else centers[j]
-                for j in range(k)
-            ]
-        )
+        updated_centers = []
+        for cluster_index in range(k):
+            members = X[new_labels == cluster_index]
+            if len(members) > 0:
+                center = members.mean(axis=0)
+            else:
+                center = centers[cluster_index]
+            updated_centers.append(center)
+        new_centers = np.array(updated_centers)
 
         shift = np.linalg.norm(new_centers - centers)
         centers = new_centers
@@ -66,5 +74,7 @@ def kmeans(
         if shift < tol:
             break
 
-    inertia = float(np.sum((X - centers[labels]) ** 2))
+    assigned_centers = centers[labels]
+    differences = X - assigned_centers
+    inertia = float(np.sum(differences ** 2))
     return ClusterResult(labels=labels, centers=centers, inertia=inertia, n_iter=it + 1)

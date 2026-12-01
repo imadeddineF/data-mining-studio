@@ -10,7 +10,12 @@ import numpy as np
 
 def class_priors(y, n_classes):
     """P(c) = (number of examples of class c) / (total number of examples)."""
-    return np.array([np.sum(y == c) / len(y) for c in range(n_classes)])
+    total_examples = len(y)
+    priors = []
+    for class_index in range(n_classes):
+        class_count = np.sum(y == class_index)
+        priors.append(class_count / total_examples)
+    return np.array(priors)
 
 
 class GaussianNB:
@@ -34,9 +39,13 @@ class GaussianNB:
         score = np.zeros((len(X), self.k))
         for i in range(len(X)):  # every example
             for c in range(self.k):  # every class
-                m, v = self.mean[c], self.var[c]
+                class_mean = self.mean[c]
+                class_variance = self.var[c]
                 # log of the normal density:  -½·log(2πv) - (x - m)² / (2v)
-                log_density = -0.5 * np.log(2 * np.pi * v) - (X[i] - m) ** 2 / (2 * v)
+                normalization = -0.5 * np.log(2 * np.pi * class_variance)
+                squared_deviation = (X[i] - class_mean) ** 2
+                distance_penalty = squared_deviation / (2 * class_variance)
+                log_density = normalization - distance_penalty
                 score[i, c] = log_density.sum()  # sum over the variables
         return score
 
@@ -63,7 +72,9 @@ class CategoricalNB:
                 column = X[y == c, j]  # values of variable j in class c
                 for v in range(m):
                     count = np.sum(column == v)  # how many times value v
-                    table[c, v] = (count + 1) / (len(column) + m)  # Laplace smoothing
+                    smoothed_count = count + 1
+                    smoothed_total = len(column) + m
+                    table[c, v] = smoothed_count / smoothed_total
             self.log_p.append(np.log(table))
         return self
 
@@ -86,8 +97,13 @@ class MixedNB:
 
     def fit(self, X_num, X_cat, y, n_classes, n_values):
         self.prior = class_priors(y, n_classes)
-        self.g = GaussianNB().fit(X_num, y, n_classes) if X_num.shape[1] else None
-        self.c = CategoricalNB().fit(X_cat, y, n_classes, n_values) if X_cat.shape[1] else None
+        self.g = None
+        if X_num.shape[1]:
+            self.g = GaussianNB().fit(X_num, y, n_classes)
+
+        self.c = None
+        if X_cat.shape[1]:
+            self.c = CategoricalNB().fit(X_cat, y, n_classes, n_values)
         return self
 
     def predict(self, X_num, X_cat):
@@ -111,7 +127,10 @@ class MultinomialNB:
         for c in range(n_classes):
             word_counts = np.asarray(X[y == c].sum(axis=0)).ravel()  # count of each word in c
             total = word_counts.sum()  # all words of class c
-            self.log_p[c] = np.log((word_counts + 1) / (total + V))  # Laplace smoothing
+            smoothed_counts = word_counts + 1
+            smoothed_total = total + V
+            word_probabilities = smoothed_counts / smoothed_total
+            self.log_p[c] = np.log(word_probabilities)
         return self
 
     def predict(self, X):

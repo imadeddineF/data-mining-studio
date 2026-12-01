@@ -298,9 +298,10 @@ if apply and target:
 After normalization, each variable weighs the same.
 
 > **Possible teacher question:** "Here you normalize on the whole dataset,
-> isn't that leakage?" → Answer: yes, this tab is for exploration. In the
-> supervised tab, k-NN has its own z-score option computed **on the
-> training set only** (`A.zscore`), which is the correct protocol.
+> isn't that leakage?" → The app fits the scaler to the working dataset in
+> this tab, and k-NN uses those transformed values. For held-out model
+> evaluation, fit the scaler on training rows and use it to transform both
+> sets.
 
 ### C6. Visualization (lines 240–295) — 4 charts
 - **Boxplot**: `df[cols].melt(...)` transforms the table into "long" format

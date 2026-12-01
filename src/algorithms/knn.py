@@ -26,11 +26,14 @@ def distances(X_test, X_train):
         X_test = X_test.reshape(-1, 1)
     if X_train.ndim == 1:
         X_train = X_train.reshape(-1, 1)
-    test_sq = (X_test**2).sum(axis=1)[:, None]
-    train_sq = (X_train**2).sum(axis=1)[None, :]
+    test_squared_norms = (X_test ** 2).sum(axis=1)
+    train_squared_norms = (X_train ** 2).sum(axis=1)
+    dot_products = X_test @ X_train.T
     # Expand ||a - b||² without allocating a test × train × features array.
-    sq = test_sq + train_sq - 2 * (X_test @ X_train.T)
-    return np.sqrt(np.maximum(sq, 0.0))
+    squared_distances = test_squared_norms[:, None] + train_squared_norms[None, :]
+    squared_distances = squared_distances - 2 * dot_products
+    nonnegative_distances = np.maximum(squared_distances, 0.0)
+    return np.sqrt(nonnegative_distances)
 
 
 def knn_predict(X_train, y_train, X_test, k, n_classes, D=None):
@@ -61,3 +64,35 @@ def knn_predict(X_train, y_train, X_test, k, n_classes, D=None):
                     predictions.append(c)  # first one in a tied class wins
                     break
     return np.array(predictions)
+
+
+def knn_sweep(X_train, y_train, X_test, max_k, n_classes):
+    """Return predictions for each k from 1 to max_k, sorting each row once."""
+    max_k = min(max_k, len(y_train))
+    predictions = np.empty((len(X_test), max_k), dtype=int)
+    if max_k == 0:
+        return predictions
+
+    # Limit each distance matrix to about one million entries.
+    batch_size = max(1, 1_000_000 // len(y_train))
+    for start in range(0, len(X_test), batch_size):
+        end = min(start + batch_size, len(X_test))
+        batch_distances = distances(X_test[start:end], X_train)
+        for test_index, row_distances in enumerate(batch_distances, start=start):
+            neighbors = np.argsort(row_distances)[:max_k]
+            neighbor_classes = y_train[neighbors]
+            votes = [0] * n_classes
+            winning_class = neighbor_classes[0]
+            first_neighbor = [max_k] * n_classes
+
+            for rank, label in enumerate(neighbor_classes):
+                votes[label] += 1
+                if votes[label] == 1:
+                    first_neighbor[label] = rank
+                if votes[label] > votes[winning_class]:
+                    winning_class = label
+                elif votes[label] == votes[winning_class]:
+                    if first_neighbor[label] < first_neighbor[winning_class]:
+                        winning_class = label
+                predictions[test_index, rank] = winning_class
+    return predictions
