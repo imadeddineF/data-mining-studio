@@ -1,4 +1,5 @@
-"""Tab "Apprentissage supervisé" — TP1 (k-NN), TP2 (Naive Bayes), TP3 (trees).
+"""Tab "Apprentissage supervisé" — TP1 (k-NN), TP2 (Naive Bayes), TP3 (trees),
+TP4 (linear regression, in regression.py).
 
 The maths lives in tp_algorithms.py (from scratch, numpy only). This file
 only prepares the data, calls those functions and shows the results.
@@ -18,6 +19,10 @@ from sklearn.tree import DecisionTreeClassifier, export_text
 from . import tp_algorithms as A
 from .styles import empty_state, section
 from .utils import PALETTE, SEQ_SCALE, SMS_FILE, style_fig
+
+
+# ---------------------------------------------------------------------------
+MAX_ROWS = 2000      # above this, the tab works on a stratified sample
 
 
 # ---------------------------------------------------------------------------
@@ -219,6 +224,7 @@ def _fit_c45(X_tr, y_tr, k, min_leaf, max_depth, prune):
     return A.C45(k, min_leaf=min_leaf, max_depth=max_depth, prune=prune).fit(X_tr, y_tr)
 
 
+@st.cache_resource(show_spinner="CART + élagage (validation croisée)…", max_entries=8)
 def _fit_cart(X_tr, y_tr, prune: bool, seed: int):
     full = DecisionTreeClassifier(criterion="gini", random_state=seed).fit(X_tr, y_tr)
     if not prune or len(y_tr) < 10:
@@ -226,11 +232,11 @@ def _fit_cart(X_tr, y_tr, prune: bool, seed: int):
     alphas = full.cost_complexity_pruning_path(X_tr, y_tr).ccp_alphas[:-1]
     if len(alphas) == 0:
         return full, full, None
-    if len(alphas) > 40:                                    # keep the search quick
-        alphas = alphas[np.linspace(0, len(alphas) - 1, 40).astype(int)]
+    if len(alphas) > 20:                                    # keep the search quick
+        alphas = alphas[np.linspace(0, len(alphas) - 1, 20).astype(int)]
     cv = min(5, int(np.bincount(y_tr).min())) if np.bincount(y_tr).min() >= 2 else 2
     scores = [cross_val_score(DecisionTreeClassifier(criterion="gini", ccp_alpha=a, random_state=seed),
-                              X_tr, y_tr, cv=cv).mean() for a in alphas]
+                              X_tr, y_tr, cv=cv, n_jobs=-1).mean() for a in alphas]
     best = float(alphas[int(np.argmax(scores))])
     pruned = DecisionTreeClassifier(criterion="gini", ccp_alpha=best, random_state=seed).fit(X_tr, y_tr)
     return full, pruned, (alphas, scores, best)
@@ -289,6 +295,14 @@ def render() -> None:
                     "Chargez un jeu dans l'onglet Prétraitement (les jeux « TP · … » viennent des TP 1 à 3).")
         return
 
+    mode = st.radio("Type de problème",
+                    ["Classification · TP 1–3", "Régression linéaire · TP 4"],
+                    horizontal=True, key="sup_mode")
+    if mode.startswith("Régression"):
+        from . import regression
+        regression.render(df)
+        return
+
     section("Configuration")
     cols = list(df.columns)
     c = st.columns([1, 2, 1, 1])
@@ -309,6 +323,19 @@ def render() -> None:
         st.error(f"« {target} » a {n_classes} valeurs différentes : ce n'est pas une classe. "
                  "Choisissez une colonne nominale.")
         return
+
+    # Big datasets (e.g. MNIST: 70 000 × 784) would make k-NN run out of memory
+    # and the hand-written C4.5 take minutes: work on a stratified sample.
+    if len(df) > MAX_ROWS:
+        n_rows = st.slider(
+            f"Taille de l'échantillon (le jeu a {len(df):,} lignes)".replace(",", " "),
+            500, min(len(df), 10_000), MAX_ROWS, 500, key="sup_rows",
+            help="Échantillon stratifié sur la classe. Plus grand = plus lent (surtout C4.5).")
+        if n_rows < len(df):
+            frac = n_rows / len(df)
+            df = (df.groupby(df[target].astype(str), group_keys=False, observed=True)
+                    .apply(lambda g: g.sample(max(1, round(len(g) * frac)), random_state=seed))
+                    .reset_index(drop=True))
 
     P = _prepare(df, target, features, test_ratio, seed)
     st.caption(f"{len(P['tr'])} exemples d'apprentissage · {len(P['te'])} de test · "

@@ -183,6 +183,7 @@ SAMPLES = {
     "Wine": "wine",
     "Breast Cancer": "breast_cancer",
     "Diabetes": "diabetes",
+    "Diabetes — régression (TP4)": "diabetes_reg",
     # TP1 benchmarks shipped as Weka ARFF files (data/arff/)
     "Contact Lenses (ARFF)": "arff:contact-lenses.arff",
     "Diabetes (ARFF)": "arff:diabetes.arff",
@@ -225,6 +226,9 @@ def load_sample(name: str) -> pd.DataFrame:
         d = datasets.load_wine(as_frame=True)
     elif key == "breast_cancer":
         d = datasets.load_breast_cancer(as_frame=True)
+    elif key == "diabetes_reg":
+        # TP4: unscaled values (age in years, BMI in kg/m²), continuous target
+        return datasets.load_diabetes(as_frame=True, scaled=False).frame.copy()
     elif key == "diabetes":
         d = datasets.load_diabetes(as_frame=True)
     else:

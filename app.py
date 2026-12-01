@@ -37,7 +37,7 @@ def main() -> None:
     df = st.session_state.df
     page_header(
         title="Data Mining Studio",
-        subtitle="Prétraitement, clustering, puis k-NN, Naive Bayes et arbres de décision codés à la main (TP 1 à 3).",
+        subtitle="Prétraitement, clustering, puis k-NN, Naive Bayes, arbres de décision et régression linéaire codés à la main (TP 1 à 4).",
         specimen=(st.session_state.source_name or "dataset") if df is not None else None,
         dims=f"{len(df)}×{df.shape[1]}" if df is not None else None,
     )
@@ -45,7 +45,7 @@ def main() -> None:
     tab_pre, tab_clu, tab_sup, tab_cla = st.tabs([
         "Prétraitement",
         "Clustering",
-        "Supervisé · TP 1–3",
+        "Supervisé · TP 1–4",
         "Classification (scikit-learn)",
     ])
 

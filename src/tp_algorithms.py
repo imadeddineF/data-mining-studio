@@ -1,4 +1,4 @@
-"""Supervised learning from scratch — TP1, TP2, TP3.
+"""Supervised learning from scratch — TP1 to TP4.
 
 Only numpy. Every function is short on purpose, so it can be read and
 explained line by line:
@@ -7,6 +7,7 @@ explained line by line:
     TP2  Naive Bayes          GaussianNB, CategoricalNB, MultinomialNB
     TP3  Decision trees       C45 (gain ratio + pessimistic pruning)
          (CART comes from scikit-learn, as in the TP)
+    TP4  Linear regression    ols_simple, ols_multiple, regression_metrics
     ---  Shared              train_test_split, evaluate, confusion_matrix
 
 Convention: X is a 2-D numpy array, y holds class indices 0 … K-1.
@@ -217,25 +218,33 @@ def best_split(X, y, n_classes: int, min_leaf: int = 2):
     H = entropy(np.bincount(y, minlength=n_classes))
     onehot = np.eye(n_classes, dtype=int)[y]
     candidates = []                                        # (gain, gain_ratio, feature, threshold)
-    for f in range(X.shape[1]):
-        order = np.argsort(X[:, f], kind="mergesort")
-        x = X[order, f]
-        left = np.cumsum(onehot[order], axis=0)[:-1]       # counts left of cut i (rows 0..i)
-        right = left[-1] + onehot[order][-1] - left        # everything else
-        n_left = np.arange(1, n)
-        valid = (x[1:] != x[:-1]) & (n_left >= min_leaf) & (n - n_left >= min_leaf)
-        if not valid.any():
-            continue
-        w = n_left / n
+    n_left = np.arange(1, n)[:, None]                      # size of the left part for cut i
+    w = n_left / n
+    size_ok = (n_left >= min_leaf) & (n - n_left >= min_leaf)
+    # constant columns can't split (frequent in images: always-white pixels)
+    feats = np.flatnonzero(X.max(axis=0) > X.min(axis=0))
+    # all columns of a block at once: same maths as one column, one more axis
+    block = max(1, 4_000_000 // max(1, n * n_classes))
+    for s0 in range(0, len(feats), block):
+        fs = feats[s0:s0 + block]
+        order = np.argsort(X[:, fs], axis=0, kind="mergesort")       # n × F
+        x = np.take_along_axis(X[:, fs], order, axis=0)
+        left = np.cumsum(onehot[order], axis=0)[:-1]                   # (n−1) × F × k
+        right = left[-1] + onehot[order[-1]] - left
+        valid = (x[1:] != x[:-1]) & size_ok
         gain = H - w * entropy(left) - (1 - w) * entropy(right)
         # C4.5 picks the threshold by information gain, then compares
         # attributes by gain ratio.
         gain = np.where(valid, gain, -1.0)
-        i = int(np.argmax(gain))
-        if gain[i] <= 0:
-            continue
-        split_info = -(w[i] * np.log2(w[i]) + (1 - w[i]) * np.log2(1 - w[i]))
-        candidates.append((gain[i], gain[i] / split_info, f, (x[i] + x[i + 1]) / 2))
+        best = np.argmax(gain, axis=0)
+        for j, f in enumerate(fs):
+            i = int(best[j])
+            g = gain[i, j]
+            if g <= 0:
+                continue
+            wi = w[i, 0]
+            split_info = -(wi * np.log2(wi) + (1 - wi) * np.log2(1 - wi))
+            candidates.append((g, g / split_info, int(f), (x[i, j] + x[i + 1, j]) / 2))
     if not candidates:
         return None
     mean_gain = np.mean([c[0] for c in candidates])
@@ -327,3 +336,32 @@ class C45:
 
         walk(self.root, "")
         return "\n".join(lines)
+
+
+# ===========================================================================
+# TP4 — Linear regression (ordinary least squares)
+# ===========================================================================
+def ols_simple(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """Y = aX + b.   a = cov(X, Y) / var(X),   b = mean(Y) − a · mean(X)."""
+    a = np.cov(x, y, ddof=1)[0, 1] / np.var(x, ddof=1)
+    return float(a), float(y.mean() - a * x.mean())
+
+
+def ols_multiple(X: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:
+    """Y = b0 + b1·X1 + … + bn·Xn.   β = (XᵀX)⁻¹ Xᵀy with a column of 1s for b0.
+
+    lstsq solves the same normal equations but stays stable when XᵀX is
+    nearly singular (strongly correlated variables).
+    """
+    A = np.column_stack([np.ones(len(X)), X])
+    beta = np.linalg.lstsq(A, y, rcond=None)[0]
+    return float(beta[0]), beta[1:]
+
+
+def regression_metrics(y: np.ndarray, y_hat: np.ndarray) -> dict:
+    """MAE, MSE, RMSE and R² = 1 − SS_res / SS_tot."""
+    err = y - y_hat
+    mse = float(np.mean(err ** 2))
+    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    return {"MAE": float(np.mean(np.abs(err))), "MSE": mse, "RMSE": mse ** 0.5,
+            "R²": 1 - float(np.sum(err ** 2)) / ss_tot if ss_tot > 0 else 0.0}
