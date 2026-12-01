@@ -4,8 +4,8 @@ Before k-NN, Naive Bayes or the trees, **the same preparation** is done
 once and shared by all models, so that they are compared fairly on the
 **same split**.
 
-Files: [src/supervised.py](../../src/supervised.py) (`render`, `_prepare`)
-and [src/tp_algorithms.py](../../src/tp_algorithms.py) (shared helpers, lines 23–67).
+Files: [src/pages/supervised.py](../../src/pages/supervised.py) (`render`, `_prepare`)
+and [src/algorithms/common.py](../../src/algorithms/common.py) (shared helpers, lines 23–67).
 
 ---
 
@@ -39,7 +39,7 @@ seed = number_input("Graine (seed)", ..., 43)
 | Class with a single value | error: nothing to learn |
 | Class with > 30 different values | error: it's probably a numeric column (e.g. age), not a class |
 
-**Big dataset (lines 329–338):** above 2000 rows (e.g. MNIST 70 000 × 784)
+**Big dataset (lines 329–338):** above 5000 rows (e.g. MNIST 70 000 × 784)
 k-NN would need several GB of memory and C4.5 several minutes. So we take
 a **stratified sample**:
 ```python
@@ -134,7 +134,7 @@ Everything is returned in one dictionary `P`:
 
 ---
 
-## Part C — Shared helpers (tp_algorithms.py)
+## Part C — Shared helpers (algorithms/common.py)
 
 ### `train_test_split` (lines 23–27)
 ```python

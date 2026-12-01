@@ -38,6 +38,9 @@ freeze: ## Lock current dependency versions
 lint: ## Quick syntax check
 	@$(PY) -m compileall -q src app.py && echo "✓ syntax OK"
 
+format: ## Re-indent and format all Python files (4 spaces)
+	uvx ruff format src app.py
+
 clean: ## Remove caches and build artifacts
 	@find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	@find . -type d -name .pytest_cache -exec rm -rf {} + 2>/dev/null || true

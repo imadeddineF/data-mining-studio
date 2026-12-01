@@ -15,7 +15,7 @@ To classify a new point:
 
 ---
 
-## The algorithm — tp_algorithms.py
+## The algorithm — algorithms/knn.py
 
 ### `distances` (lines 73–81)
 ```python

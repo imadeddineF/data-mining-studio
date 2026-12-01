@@ -25,6 +25,7 @@ import html
 import streamlit as st
 
 
+# ---------- Reusable CSS fragments ----------
 # Eight bars drawn as one CSS background: a "+" at each corner of a box
 # that is inset by -6px. Reused by every framed element.
 _CORNER_PLUSES = """
@@ -44,10 +45,14 @@ _EDGE_PLUSES = """
         linear-gradient(var(--plus), var(--plus)) left 0 bottom 5px / 11px 1px no-repeat,
         linear-gradient(var(--plus), var(--plus)) left 5px bottom 0 / 1px 11px no-repeat"""
 
+# A horizontal dashed line (4px dash, 4px gap) used for the frame guides.
 _DASH_H = "repeating-linear-gradient(90deg, var(--guide) 0 4px, transparent 4px 8px)"
 
 
-CUSTOM_CSS = """
+# ---------- Global stylesheet ----------
+# Placeholders (CORNER_PLUSES, EDGE_PLUSES, DASH_H) are swapped for the fragments above.
+CUSTOM_CSS = (
+    """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap');
 
@@ -321,6 +326,38 @@ html, body, .stApp { font-family: var(--sans); color: var(--fg); background: var
 [data-testid="stExpander"] summary p { font-size: 0.9rem; font-weight: 500; }
 [data-testid="stFileUploaderDropzone"] { border: 1px dashed var(--guide); background: transparent; }
 [data-testid="stDataFrame"] { border: 1px solid var(--line); }
+
+/* ---------- Import row: upload box, dropdown and button share one height ---------- */
+.st-key-import_row { --row-h: 64px; }
+.st-key-import_row [data-testid="stFileUploaderDropzone"] {
+    box-sizing: border-box; height: var(--row-h) !important; min-height: 0 !important;
+    padding: 0 16px !important;
+    display: flex; align-items: center;
+}
+/* The dropdown's visible box is the bordered div two levels inside stSelectbox */
+.st-key-import_row [data-testid="stSelectbox"] > div > div { height: var(--row-h) !important; align-items: center; }
+.st-key-import_row [data-testid="stSelectbox"] input { height: 100%; }
+.st-key-import_row .stButton > button { box-sizing: border-box; height: var(--row-h) !important; }
+/* Streamlit's built-in styles win otherwise, hence the !important above */
+
+/* ---------- Loading overlay: dim the page and show a centred spinner while the app runs ---------- */
+/* Streamlit shows stStatusWidget only while a script is running. The 0.4 s delay
+   means quick reruns (a click on a checkbox) do not flash the overlay. */
+.stApp::before, .stApp::after {
+    content: ""; position: fixed; z-index: 999990;
+    opacity: 0; pointer-events: none; transition: opacity 0.15s;
+}
+.stApp::before { inset: 0; background: rgba(10, 10, 10, 0.55); }
+.stApp::after {
+    top: 50%; left: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+    border: 3px solid rgba(255, 255, 255, 0.15); border-top-color: #FAFAFA; border-radius: 50%;
+    animation: dms-spin 0.8s linear infinite;
+}
+body:has([data-testid="stStatusWidget"]) .stApp::before,
+body:has([data-testid="stStatusWidget"]) .stApp::after {
+    opacity: 1; pointer-events: auto; transition: opacity 0.2s 0.4s;
+}
+@keyframes dms-spin { to { transform: rotate(360deg); } }
 hr { border-color: var(--line) !important; }
 
 /* ---------- Empty state ---------- */
@@ -336,9 +373,13 @@ hr { border-color: var(--line) !important; }
     .stApp * { transition: none !important; animation: none !important; }
 }
 </style>
-""".replace("CORNER_PLUSES", _CORNER_PLUSES).replace("EDGE_PLUSES", _EDGE_PLUSES).replace("DASH_H", _DASH_H)
+""".replace("CORNER_PLUSES", _CORNER_PLUSES)
+    .replace("EDGE_PLUSES", _EDGE_PLUSES)
+    .replace("DASH_H", _DASH_H)
+)
 
 
+# ---------- HTML helpers ----------
 def inject_css() -> None:
     """Render the global stylesheet — call once at the top of the app."""
     st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
@@ -352,7 +393,9 @@ def page_header(title: str, subtitle: str, specimen: str | None, dims: str | Non
             f'<span class="num">{html.escape(dims or "")}</span></span>'
         )
     else:
-        status = '<span class="badge badge-warn"><span class="dot"></span>Aucun jeu de données</span>'
+        status = (
+            '<span class="badge badge-warn"><span class="dot"></span>Aucun jeu de données</span>'
+        )
     st.markdown(
         f"""
         <div class="page-header">
@@ -368,10 +411,12 @@ def page_header(title: str, subtitle: str, specimen: str | None, dims: str | Non
 
 
 def section(title: str) -> None:
+    """Render a small section title."""
     st.markdown(f'<div class="section-title">{html.escape(title)}</div>', unsafe_allow_html=True)
 
 
 def empty_state(title: str, desc: str) -> None:
+    """Show a framed placeholder box when there is nothing to display yet."""
     st.markdown(
         f"""
         <div class="empty-state">
@@ -384,4 +429,5 @@ def empty_state(title: str, desc: str) -> None:
 
 
 def badge(text: str, kind: str = "info") -> str:
+    """Return the HTML for a coloured status badge (kind: info, ok, warn...)."""
     return f'<span class="badge badge-{kind}"><span class="dot"></span>{html.escape(text)}</span>'

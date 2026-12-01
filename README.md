@@ -39,11 +39,23 @@ mini-projet/
 ├── requirements.txt
 ├── .streamlit/config.toml
 └── src/
-    ├── styles.py         # custom CSS + UI primitives
-    ├── utils.py          # data loading, plot theming, session state
-    ├── preprocessing.py  # Volet 1
-    ├── clustering.py     # Volet 2 (K-Means & K-Medoids from scratch)
-    └── classification.py # Volet 3
+    ├── algorithms/           # TP algorithms from scratch (numpy only)
+    │   ├── common.py         # train/test split, z-score, confusion matrix, metrics
+    │   ├── knn.py            # TP1 k-NN
+    │   ├── naive_bayes.py    # TP2 Naive Bayes
+    │   ├── decision_tree.py  # TP3 C4.5
+    │   ├── linear_regression.py  # TP4 least squares
+    │   ├── kmeans.py         # K-Means
+    │   └── kmedoids.py       # K-Medoids
+    ├── pages/                # one Streamlit tab per file
+    │   ├── preprocessing.py  # Volet 1
+    │   ├── clustering.py     # Volet 2
+    │   ├── classification.py # Volet 3
+    │   ├── supervised.py     # TP1-TP3 tab
+    │   └── regression.py     # TP4 (inside the supervised tab)
+    └── core/                 # shared helpers
+        ├── utils.py          # data loading, plot theming, session state
+        └── styles.py         # custom CSS + UI primitives
 ```
 
 ## Stack

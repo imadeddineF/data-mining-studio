@@ -5,12 +5,12 @@ The other files go through the code line by line:
 
 | File | Content | Code |
 |---|---|---|
-| [01-pretraitement.md](01-pretraitement.md) | Loading, exploring, cleaning, normalizing, plotting | `src/preprocessing.py`, `src/utils.py` |
-| [02-preparation-supervise.md](02-preparation-supervise.md) | What happens to the data **before** any model: split, missing values, encoding, evaluation | `src/supervised.py` (`_prepare`, `render`), `src/tp_algorithms.py` (shared helpers) |
-| [03-knn.md](03-knn.md) | TP1 — k nearest neighbours | `tp_algorithms.py` + `_tab_knn` |
-| [04-naive-bayes.md](04-naive-bayes.md) | TP2 — Naive Bayes (Gaussian, categorical, multinomial) | `tp_algorithms.py` + `_tab_nb` |
-| [05-arbres-de-decision.md](05-arbres-de-decision.md) | TP3 — C4.5 (by hand) and CART (scikit-learn) | `tp_algorithms.py` + `_tab_trees` |
-| [06-regression-lineaire.md](06-regression-lineaire.md) | TP4 — simple and multiple linear regression | `tp_algorithms.py` + `src/regression.py` |
+| [01-pretraitement.md](01-pretraitement.md) | Loading, exploring, cleaning, normalizing, plotting | `src/pages/preprocessing.py`, `src/core/utils.py` |
+| [02-preparation-supervise.md](02-preparation-supervise.md) | What happens to the data **before** any model: split, missing values, encoding, evaluation | `src/pages/supervised.py` (`_prepare`, `render`), `src/algorithms/` (shared helpers) |
+| [03-knn.md](03-knn.md) | TP1 — k nearest neighbours | `src/algorithms/knn.py` + `_tab_knn` |
+| [04-naive-bayes.md](04-naive-bayes.md) | TP2 — Naive Bayes (Gaussian, categorical, multinomial) | `src/algorithms/naive_bayes.py` + `_tab_nb` |
+| [05-arbres-de-decision.md](05-arbres-de-decision.md) | TP3 — C4.5 (by hand) and CART (scikit-learn) | `src/algorithms/decision_tree.py` + `_tab_trees` |
+| [06-regression-lineaire.md](06-regression-lineaire.md) | TP4 — simple and multiple linear regression | `src/algorithms/linear_regression.py` + `src/pages/regression.py` |
 
 ---
 
@@ -18,15 +18,15 @@ The other files go through the code line by line:
 
 ```
 app.py                 → creates the page and the 4 main tabs
-src/preprocessing.py   → tab "Prétraitement"
-src/supervised.py      → tab "Supervisé · TP 1–4" (classification)
-src/regression.py      → regression mode of that same tab (TP4)
-src/tp_algorithms.py   → THE MATHS: every algorithm coded by hand with numpy
-src/utils.py           → file reading (CSV, ARFF…), shared state, chart style
+src/pages/preprocessing.py   → tab "Prétraitement"
+src/pages/supervised.py      → tab "Supervisé · TP 1–4" (classification)
+src/pages/regression.py      → regression mode of that same tab (TP4)
+src/algorithms/   → THE MATHS: every algorithm coded by hand with numpy
+src/core/utils.py           → file reading (CSV, ARFF…), shared state, chart style
 ```
 
 **Key idea to say to the teacher:** the user interface (Streamlit) and the
-algorithms are **separated**. `tp_algorithms.py` contains only numpy maths, no
+algorithms are **separated**. The `src/algorithms/` folder contains only numpy maths, no
 display; it can be read and tested on its own. The other files just prepare the
 data, call those functions and display the results.
 

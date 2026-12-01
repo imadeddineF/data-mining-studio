@@ -1,7 +1,7 @@
 # 01 — Preprocessing, line by line
 
-Files: [src/preprocessing.py](../../src/preprocessing.py) (the "Prétraitement" tab)
-and [src/utils.py](../../src/utils.py) (file reading and shared state).
+Files: [src/pages/preprocessing.py](../../src/pages/preprocessing.py) (the "Prétraitement" tab)
+and [src/core/utils.py](../../src/core/utils.py) (file reading and shared state).
 
 The flow, in order:
 
@@ -157,7 +157,7 @@ for col, cats in nominal.items():
 ### B4. Built-in datasets — `load_sample` (lines 204–243)
 - `arff:…` → ARFF files from TP1 (`data/arff/`).
 - `file:…` → CSV files from the TPs (`data/tp/`).
-- `mnist` → MNIST is 70 000 rows: we keep a **random sample of 2000** rows
+- `mnist` → MNIST is 70 000 rows: we keep a **random sample of 5000** rows
   (`random_state=42` → always the same sample, reproducible).
 - `iris`, `wine`, `breast_cancer`, `diabetes` → scikit-learn datasets.
   Lines 238–242: if the dataset has class names (`target_names`), the numeric

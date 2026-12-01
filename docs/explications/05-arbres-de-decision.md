@@ -33,7 +33,7 @@ A full tree learns the noise of the training set. Pruning cuts branches:
 
 ---
 
-## The code — tp_algorithms.py
+## The code — algorithms/decision_tree.py
 
 ### `entropy` (lines 192–197)
 ```python

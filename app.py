@@ -1,24 +1,19 @@
-"""Data Mining Studio — Streamlit entry point.
-
-Mini-projet : Fouille de Données 1 — Faculté d'Informatique 2025-2026.
-Three coordinated tabs cover the full pipeline:
-    1. Prétraitement   — import, explore, clean, normalise, visualise
-    2. Clustering      — K-Means / K-Medoids + Elbow + Silhouette + 2D projection
-    3. Classification  — train/test split, models, confusion matrix, metrics
-"""
+"""Data Mining Studio: the Streamlit entry point (run with `make run`)."""
 
 from __future__ import annotations
 
 import streamlit as st
 
-from src import classification, clustering, preprocessing, supervised
-from src.styles import inject_css, page_header
-from src.utils import ensure_state
+# One module per tab (regression.py is opened from inside the supervised tab)
+from src.pages import classification, clustering, preprocessing, supervised
+from src.core.styles import inject_css, page_header
+from src.core.utils import ensure_state
 
 
 # ---------------------------------------------------------------------------
 # Page setup
 # ---------------------------------------------------------------------------
+# Must be the first Streamlit command of the page
 st.set_page_config(
     page_title="Data Mining Studio",
     page_icon="📊",
@@ -26,29 +21,35 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-inject_css()
-ensure_state()
+inject_css()  # load the custom theme
+ensure_state()  # create the shared variables (dataset, history...)
 
 
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 def main() -> None:
-    df = st.session_state.df
+    """Draw the header, then the four tabs."""
+    df = st.session_state.df  # current dataset, None until one is loaded
+
+    # Header: title, plus the name and size of the loaded dataset
     page_header(
         title="Data Mining Studio",
         subtitle="Prétraitement, clustering, puis k-NN, Naive Bayes, arbres de décision et régression linéaire codés à la main (TP 1 à 4).",
         specimen=(st.session_state.source_name or "dataset") if df is not None else None,
-        dims=f"{len(df)}×{df.shape[1]}" if df is not None else None,
+        dims=f"{len(df)}x{df.shape[1]}" if df is not None else None,
     )
 
-    tab_pre, tab_clu, tab_sup, tab_cla = st.tabs([
-        "Prétraitement",
-        "Clustering",
-        "Supervisé · TP 1–4",
-        "Classification (scikit-learn)",
-    ])
+    tab_pre, tab_clu, tab_sup, tab_cla = st.tabs(
+        [
+            "Prétraitement",
+            "Clustering",
+            "Supervisé · TP 1-4",
+            "Classification (scikit-learn)",
+        ]
+    )
 
+    # Each module draws its own tab
     with tab_pre:
         preprocessing.render()
     with tab_clu:

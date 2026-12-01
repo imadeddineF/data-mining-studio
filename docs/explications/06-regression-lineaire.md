@@ -16,7 +16,7 @@ Predict a **continuous number** (Diabetes: disease progression after 1 year).
 
 ---
 
-## The code — tp_algorithms.py (lines 341–367)
+## The code — algorithms/linear_regression.py (lines 341–367)
 
 ### `ols_simple`
 ```python
@@ -54,7 +54,7 @@ R² = 1 − Σerr² / ss_tot
 
 ---
 
-## The interface — src/regression.py
+## The interface — src/pages/regression.py
 
 ### Configuration (lines 46–75)
 ```python

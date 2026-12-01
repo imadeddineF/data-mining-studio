@@ -1,0 +1,6 @@
+# Code style for the project: run `make format` to apply it.
+line-length = 100
+
+[format]
+indent-style = "space"
+quote-style = "double"

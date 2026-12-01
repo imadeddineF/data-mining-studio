@@ -27,7 +27,7 @@ Three versions depending on the variable type:
 
 ---
 
-## The code — tp_algorithms.py
+## The code — algorithms/naive_bayes.py
 
 ### `GaussianNB` (lines 111–128)
 ```python
