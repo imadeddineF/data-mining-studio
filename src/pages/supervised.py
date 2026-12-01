@@ -1,7 +1,7 @@
 """Tab "Apprentissage supervisé" — TP1 (k-NN), TP2 (Naive Bayes), TP3 (trees),
 TP4 (linear regression, in regression.py).
 
-The maths lives in tp_algorithms.py (from scratch, numpy only). This file
+The maths lives in src/algorithms/ (from scratch, numpy only). This file
 only prepares the data, calls those functions and shows the results.
 CART is scikit-learn's DecisionTreeClassifier, exactly as in TP3.
 """

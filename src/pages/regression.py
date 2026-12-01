@@ -1,7 +1,7 @@
 """Sub-mode "Régression linéaire · TP4" of the supervised tab.
 
 Simple regression  Y = aX + b  and multiple regression  Y = b0 + Σ bj·Xj,
-both by ordinary least squares (tp_algorithms.py, numpy only), then
+both by ordinary least squares (src/algorithms/, numpy only), then
 evaluated with regression metrics (MAE, MSE, RMSE, R²) and — as the TP asks —
 with classification metrics after cutting the target at the training median.
 """
